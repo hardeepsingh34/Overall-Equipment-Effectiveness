@@ -10,6 +10,7 @@ from app.plc.address import Address
 from app.plc.client import AddressError
 from app.plc.reading import Tag, read_values, to_reading
 from app.services.default_layouts import machine_layout, overview_layout
+from app.services.losses import waterfall
 from app.services.oee_calculation import MinuteCount, StatePeriod, calculate, timeline
 from app.services.recorder import difference
 from app.services.shift_calendar import check_shifts, current_run, local, previous_run, run_of
@@ -204,3 +205,16 @@ def test_default_layouts_fit_the_grid_without_overlaps():
             cells = {(x, y) for x in range(c["x"], c["x"] + c["w"]) for y in range(c["y"], c["y"] + c["h"])}
             assert not cells & used and c["x"] + c["w"] <= layout["columns"] and c["y"] + c["h"] <= layout["rows"]
             used |= cells
+
+
+def test_waterfall_without_performance_and_with_shutdowns():
+    steps = waterfall(100, 60, None, None, [("Machine", 10), ("Machine", 5)])
+    assert steps == [("Planned time", 100, True), ("Machine", -15, False), ("Shutdown", -25, False),
+                     ("Running time", 60, True)]
+
+
+def test_losses_are_grouped_by_category_and_reason():
+    f = calculate(WORKING, [StatePeriod("idle", at("06:00"), at("06:10"), "No material", "material"),
+                            StatePeriod("stopped", at("06:10"), at("06:15"), "No material", "material"),
+                            StatePeriod("shutdown", at("06:15"), at("06:30"))], [], 0, True)
+    assert f.losses == {("material", "No material"): 900}

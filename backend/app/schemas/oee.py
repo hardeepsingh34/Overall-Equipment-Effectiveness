@@ -59,6 +59,8 @@ class LiveMachine(BaseModel):
     no_data_sec: float = 0
     reject_reasons: list[ReasonAmount] = []
     breakdown_reasons: list[ReasonAmount] = []
+    loss_reasons: list[ReasonAmount] = []  # every kind of stop
+    category_reasons: list[ReasonAmount] = []  # the same time by 4M category
     hourly: list[HourOut] = []
     recent_breakdowns: list[RecentBreakdown] = []  # newest first
     tags: dict[str, bool | int | float | None] = {}  # extra values, by "address|type"

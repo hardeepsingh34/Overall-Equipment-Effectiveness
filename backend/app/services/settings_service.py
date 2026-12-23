@@ -90,7 +90,7 @@ class SettingsService:
 
     def update_reason(self, reason_id: int, data: ReasonUpdate) -> ReasonCode:
         reason = self._reason(reason_id)
-        reason.text, reason.is_active = data.text, data.is_active
+        reason.text, reason.is_active, reason.category = data.text, data.is_active, data.category
         self.session.commit()
         return reason
 

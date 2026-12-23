@@ -24,6 +24,7 @@ class StatePeriod:
     start: datetime
     end: datetime
     reason: str | None = None
+    category: str | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,8 @@ class Figures:
     total: int = 0
     rejected: int = 0
     breakdown_reasons: dict[str | None, float] = field(default_factory=dict)
+    # Idle, stopped and breakdown time by (4M category, reason).
+    losses: dict[tuple[str | None, str | None], float] = field(default_factory=dict)
 
     @property
     def good(self) -> int:
@@ -120,6 +123,9 @@ def calculate(working: list[Period], states: Iterable[StatePeriod], counts: Iter
         elif state.state in ("idle", "stopped", "breakdown", "shutdown"):
             name = f"{state.state}_sec"
             setattr(result, name, getattr(result, name) + seconds)
+        if state.state in ("idle", "stopped", "breakdown") and seconds:
+            key = (state.category, state.reason)
+            result.losses[key] = result.losses.get(key, 0) + seconds
         if state.state == "breakdown" and seconds:
             reasons = result.breakdown_reasons
             reasons[state.reason] = reasons.get(state.reason, 0) + seconds

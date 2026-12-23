@@ -15,7 +15,7 @@ export const CATALOGUE = {
   line: { label: 'Line graph', size: [12, 5], props: { field: 'oee', label: 'OEE by hour' }, options: ['machine', 'hourly', 'label', 'line'], style: ['text', 'background', 'border'] },
   pie: { label: 'Pie chart', size: [10, 5], props: { kind: 'time', label: 'Time this shift' }, options: ['machine', 'pie', 'label'], style: ['text', 'background', 'border'] },
   hourly: { label: 'Parts per hour', size: [12, 4], props: { label: 'Parts per hour' }, options: ['machine', 'label'], style: ['text', 'background', 'border'] },
-  reasons: { label: 'Top reasons', size: [10, 4], props: { kind: 'reject', label: 'Reject reasons' }, options: ['machine', 'kind', 'label'], style: ['text', 'background', 'border'] },
+  reasons: { label: 'Top reasons', size: [10, 4], props: { kind: 'reject', label: 'Reject reasons' }, options: ['machine', 'reasons', 'label'], style: ['text', 'background', 'border'] },
   breakdowns: { label: 'Recent breakdowns', size: [10, 4], props: { label: 'Recent breakdowns' }, options: ['machine', 'label'], style: ['text', 'background', 'border'] },
   timeline: { label: 'Shift timeline', size: [24, 2], props: {}, options: ['machine'], style: ['text', 'background', 'border'] },
   name: { label: 'Machine name', size: [8, 2], props: {}, options: ['machine'], style: ['size', 'align', 'text', 'background', 'border'] },
@@ -28,7 +28,8 @@ export const CATALOGUE = {
 export const RATIOS = [['oee', 'OEE'], ['availability', 'Availability'], ['performance', 'Performance'], ['quality', 'Quality']]
 const PARTS = [['total', 'Total'], ['good', 'Good'], ['rejected', 'Rejected']]
 export const HOURLY = [...RATIOS, ...PARTS].map(([name, text]) => [name, `${text} by hour`])
-export const PIES = [['time', 'Time this shift'], ['parts', 'Good and rejected parts'], ['breakdown', 'Breakdown reasons'], ['reject', 'Reject reasons']]
+export const REASONS = [['reject', 'Reject reasons'], ['breakdown', 'Breakdown reasons'], ['loss', 'All losses'], ['category', 'Losses by category']]
+export const PIES = [['time', 'Time this shift'], ['parts', 'Good and rejected parts'], ...REASONS]
 export const FIGURES = [...RATIOS, ...PARTS,
   ['target', 'Target this shift'], ['expected', 'Target up to now'], ['ahead', 'Ahead or behind'],
   ['run_sec', 'Running time'], ['idle_sec', 'Idle time'], ['stopped_sec', 'Stopped time'], ['breakdown_sec', 'Breakdown time'],

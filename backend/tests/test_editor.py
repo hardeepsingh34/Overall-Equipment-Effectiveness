@@ -24,7 +24,7 @@ def test_default_layouts_are_valid():
     {"x": 21}, {"w": 0}, {"type": "script"}, {"props": {}}, {"props": {"field": "password"}},
     {"props": {"field": "oee", "style": {"text": "url(x)"}}}, {"props": {"field": "oee", "html": "x"}},
     {"type": "line", "props": {"field": "run_sec"}}, {"type": "pie", "props": {}},
-    {"type": "reasons", "props": {"kind": "time"}},
+    {"type": "reasons", "props": {"kind": "time"}}, {"type": "reasons", "props": {"kind": "4m"}},
     {"type": "tag", "props": {"address": "DB1.DBW0", "data_type": "REAL"}}])
 def test_bad_layouts_are_refused(change):
     bad = layout(("value", {"field": "oee"}))
@@ -34,7 +34,8 @@ def test_bad_layouts_are_refused(change):
 
 
 def test_charts_are_accepted():
-    Layout.model_validate(layout(("line", {"field": "oee", "colour": "#257de0"}), ("pie", {"kind": "time"})))
+    Layout.model_validate(layout(("line", {"field": "oee", "colour": "#257de0"}), ("pie", {"kind": "time"}),
+                                 ("pie", {"kind": "category"}), ("reasons", {"kind": "loss"})))
 
 
 def test_layout_is_tidied():

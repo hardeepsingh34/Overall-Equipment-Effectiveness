@@ -8,6 +8,7 @@ from .base import Base, one_of
 
 REASON_SOURCES = ("plc", "operator")
 REASON_KINDS = ("breakdown", "reject")
+LOSS_CATEGORIES = ("machine", "material", "method", "manpower")
 DATA_TYPES = ("BOOL", "BYTE", "INT", "WORD", "DINT", "DWORD", "REAL")
 
 
@@ -65,6 +66,7 @@ class ReasonCode(Base):
     __table_args__ = (
         CheckConstraint(one_of("kind", REASON_KINDS), name="kind"),
         CheckConstraint("code > 0", name="code_positive"),
+        CheckConstraint(one_of("category", LOSS_CATEGORIES), name="category"),
         Index("uq_reason_codes_machine", "plc_id", "kind", "code", unique=True,
               postgresql_where=text("plc_id IS NOT NULL")),
         Index("uq_reason_codes_shared", "kind", "code", unique=True,
@@ -76,4 +78,5 @@ class ReasonCode(Base):
     kind: Mapped[str] = mapped_column(String(10))
     code: Mapped[int]
     text: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str | None] = mapped_column(String(10))  # 4M, for reasons that stop a machine
     is_active: Mapped[bool] = mapped_column(server_default="true")

@@ -5,6 +5,7 @@ import Field from '../../components/common/Field.jsx'
 import Notice from '../../components/common/Notice.jsx'
 import ReasonRow from '../../components/settings/ReasonRow.jsx'
 import { useAction } from '../../hooks/useAction.js'
+import { CATEGORIES } from '../../utils/losses.js'
 
 function ReasonList({ kind, title, hint, reasons, plcs, onChanged }) {
   const { run, busy, error } = useAction()
@@ -14,7 +15,7 @@ function ReasonList({ kind, title, hint, reasons, plcs, onChanged }) {
     const form = event.currentTarget
     const v = new FormData(form)
     run(async () => {
-      await addReason({ kind, code: Number(v.get('code')), text: v.get('text'), plc_id: v.get('plc') ? Number(v.get('plc')) : null })
+      await addReason({ kind, code: Number(v.get('code')), text: v.get('text'), category: v.get('category') || null, plc_id: v.get('plc') ? Number(v.get('plc')) : null })
       form.reset()
       await onChanged()
     })
@@ -26,7 +27,7 @@ function ReasonList({ kind, title, hint, reasons, plcs, onChanged }) {
       {reasons.length > 0 && (
         <div className="scroll">
           <table className="reasons">
-            <thead><tr><th>Code</th><th>Text shown</th><th>Machine</th><th /></tr></thead>
+            <thead><tr><th>Code</th><th>Text shown</th>{kind === 'breakdown' && <th>Category</th>}<th>Machine</th><th /></tr></thead>
             <tbody>{reasons.map((r) => (
               <ReasonRow key={r.id} reason={r} machine={r.plc_id ? names[r.plc_id] : 'All'} onChanged={onChanged} />
             ))}</tbody>
@@ -36,6 +37,12 @@ function ReasonList({ kind, title, hint, reasons, plcs, onChanged }) {
       <form className="row" onSubmit={submit}>
         <Field label="Code" name="code" type="number" min="1" max={kind === 'reject' ? 10 : 32767} />
         <Field label="Text" name="text" maxLength={120} />
+        {kind === 'breakdown' && (
+          <Field label="Category">
+            <select name="category"><option value="">No category</option>
+              {CATEGORIES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select>
+          </Field>
+        )}
         <Field label="Machine">
           <select name="plc"><option value="">All machines</option>
             {plcs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -62,8 +69,8 @@ export default function Reasons() {
       {error && <Notice kind="error">{error}</Notice>}
       {data && (
         <>
-          <ReasonList {...list('breakdown')} title="Breakdown reasons"
-            hint="The code is the number the PLC sends. New codes from a PLC appear here by themselves, ready to be renamed." />
+          <ReasonList {...list('breakdown')} title="Loss reasons"
+            hint="Why a machine stopped, in four categories. Operators choose from this list. If a PLC sends reasons, the code is its number, and new codes appear here by themselves." />
           <ReasonList {...list('reject')} title="Reject reasons"
             hint="Codes 1 to 10 match the PLC's reject counters 1 to 10." />
         </>

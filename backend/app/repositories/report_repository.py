@@ -34,18 +34,18 @@ class ReportRepository:
             query = query.where(ShiftSummary.plc_id == plc_id)
         return self.session.execute(query).all()
 
-    def breakdown_reasons(self, windows: list[Window]):
-        """Rows of (plc, reason, seconds, number of breakdowns), longest first."""
+    def losses(self, windows: list[Window]):
+        """Rows of (plc, category, reason, seconds, number of stops), longest first."""
         return self.session.execute(text(f"""
-            SELECT s.plc_id, r.text,
+            SELECT s.plc_id, r.category, r.text,
                    sum(extract(epoch FROM least(coalesce(s.ended_at, w.end_at), w.end_at)
                                           - greatest(s.started_at, w.start_at)))::float AS seconds,
                    count(DISTINCT s.id)
             FROM {_WINDOWS}
-            JOIN machine_state_logs s ON s.plc_id = w.plc_id AND s.state = 'breakdown'
+            JOIN machine_state_logs s ON s.plc_id = w.plc_id AND s.state IN ('idle', 'stopped', 'breakdown')
                  AND s.started_at < w.end_at AND (s.ended_at IS NULL OR s.ended_at > w.start_at)
             LEFT JOIN reason_codes r ON r.id = s.reason_code_id
-            GROUP BY s.plc_id, r.text ORDER BY seconds DESC"""), _parameters(windows)).all()
+            GROUP BY s.plc_id, r.category, r.text ORDER BY seconds DESC"""), _parameters(windows)).all()
 
     def reject_reasons(self, windows: list[Window]):
         """Rows of (plc, reason, quantity), most first."""
@@ -57,12 +57,16 @@ class ReportRepository:
             LEFT JOIN reason_codes r ON r.id = l.reason_code_id
             GROUP BY l.plc_id, r.text ORDER BY quantity DESC"""), _parameters(windows)).all()
 
-    def breakdowns(self, windows: list[Window], limit: int):
-        """Rows of (plc, start, end, reason) for single breakdowns, oldest first."""
+    def stops(self, windows: list[Window], limit: int):
+        """Rows of (plc, start, end, state, category, reason, id) for single stops, oldest first.
+
+        Idle time is only listed when somebody gave it a reason.
+        """
         return self.session.execute(text(f"""
-            SELECT DISTINCT s.plc_id, s.started_at, coalesce(s.ended_at, now()), r.text, s.id
+            SELECT DISTINCT s.plc_id, s.started_at, coalesce(s.ended_at, now()), s.state, r.category, r.text, s.id
             FROM {_WINDOWS}
-            JOIN machine_state_logs s ON s.plc_id = w.plc_id AND s.state = 'breakdown'
+            JOIN machine_state_logs s ON s.plc_id = w.plc_id
+                 AND (s.state IN ('breakdown', 'stopped') OR (s.state = 'idle' AND s.reason_code_id IS NOT NULL))
                  AND s.started_at < w.end_at AND (s.ended_at IS NULL OR s.ended_at > w.start_at)
             LEFT JOIN reason_codes r ON r.id = s.reason_code_id
             ORDER BY s.started_at, s.id LIMIT :limit"""),

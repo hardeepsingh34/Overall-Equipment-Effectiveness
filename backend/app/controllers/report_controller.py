@@ -20,6 +20,6 @@ def report(first: date, last: date, session: SessionDep, machine: int | None = N
 @router.get("/excel")
 def excel(first: date, last: date, session: SessionDep, machine: int | None = None):
     service = ReportService(session)
-    content = to_excel(service.report(first, last, machine), service.breakdowns(first, last, machine))
+    content = to_excel(service.report(first, last, machine), service.stops(first, last, machine))
     return Response(content, media_type=EXCEL, headers={
         "Content-Disposition": f'attachment; filename="OEE {first} to {last}.xlsx"'})

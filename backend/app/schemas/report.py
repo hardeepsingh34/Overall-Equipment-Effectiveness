@@ -36,8 +36,9 @@ class ShiftRow(Totals):
     machine: str
 
 
-class BreakdownReasonRow(BaseModel):
+class LossRow(BaseModel):
     machine: str
+    category: str  # level 1
     reason: str
     seconds: float
     count: int
@@ -49,10 +50,18 @@ class RejectReasonRow(BaseModel):
     quantity: int
 
 
-class BreakdownRow(BaseModel):
+class WaterfallStep(BaseModel):
+    name: str
+    seconds: float  # below 0 for a loss
+    is_total: bool
+
+
+class StopRow(BaseModel):
     machine: str
     start: datetime
     end: datetime
+    state: str
+    category: str
     reason: str
 
 
@@ -63,5 +72,6 @@ class Report(BaseModel):
     days: list[DayTotals]
     machines: list[MachineTotals]
     shifts: list[ShiftRow]
-    breakdown_reasons: list[BreakdownReasonRow]
+    losses: list[LossRow]  # idle, stopped and breakdown time, longest first
+    waterfall: list[WaterfallStep]
     reject_reasons: list[RejectReasonRow]

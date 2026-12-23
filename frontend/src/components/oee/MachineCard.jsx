@@ -46,7 +46,7 @@ export default function MachineCard({ machine: m, now }) {
       {m.total > 0 && m.performance == null && m.run_sec > 0 && <p className="bad">OEE needs an ideal cycle time. Set it on the PLC page, or choose the running part.</p>}
       <div className="two">
         <Reasons title="Time this shift" items={times.map(([reason, amount]) => ({ reason, amount }))} format={duration} />
-        <Reasons title="Breakdowns" items={m.breakdown_reasons} format={duration} />
+        <Reasons title="Losses" items={m.loss_reasons} format={duration} />
         <Reasons title="Rejects" items={m.reject_reasons} format={count} />
       </div>
     </section>

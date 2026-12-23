@@ -56,10 +56,10 @@ class ProductionRepository:
         return {s.plc_id: s for s in self.session.scalars(select(PlcStatus))}
 
     def states(self, plc_id: int, start: datetime, end: datetime):
-        """Rows of (state, started_at, ended_at, reason text) that touch a period."""
+        """Rows of (state, started_at, ended_at, reason text, category) that touch a period."""
         return self.session.execute(
             select(MachineStateLog.state, MachineStateLog.started_at, MachineStateLog.ended_at,
-                   ReasonCode.text)
+                   ReasonCode.text, ReasonCode.category)
             .outerjoin(ReasonCode, ReasonCode.id == MachineStateLog.reason_code_id)
             .where(MachineStateLog.plc_id == plc_id, MachineStateLog.started_at < end,
                    or_(MachineStateLog.ended_at.is_(None), MachineStateLog.ended_at > start))

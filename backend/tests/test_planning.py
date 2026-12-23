@@ -3,8 +3,9 @@ from datetime import date, datetime, time, timedelta
 import pytest
 
 from app.models import (MachineStateLog, PartRun, Plc, PlcStatus, ReasonCode, Shift, ShiftSchedule,
-                        ShiftSummary)
+                        ShiftSummary, TagMapping)
 from app.services.auth_service import AuthService
+from app.services.oee_service import OeeService
 from app.services.operator_service import OperatorService
 from app.services.report_service import ReportService
 from app.services.shift_calendar import local
@@ -107,3 +108,27 @@ def test_explaining_a_stop_corrects_a_closed_shift(plant, session, client):
     service.set_breakdown_reason(view.breakdowns[0].id, view.breakdown_reasons[0].id, user, now)
     summary = session.query(ShiftSummary).one()
     assert (summary.stopped_sec, summary.breakdown_sec, summary.run_sec) == (0, 7200, 6 * 3600)
+
+
+def test_the_reason_decides_whether_a_stop_was_a_breakdown(plant, session):
+    start, now = local(MONDAY, time(7)), local(MONDAY, time(9))
+    belt = ReasonCode(kind="breakdown", code=1, text="Belt", category="machine")
+    people = ReasonCode(kind="breakdown", code=2, text="No operator", category="manpower")
+    row = MachineStateLog(plc_id=plant[0], state="stopped", started_at=start, ended_at=start + timedelta(minutes=9))
+    session.add_all([
+        belt, people, row, TagMapping(plc_id=plant[0], field="total_count", db_number=1, byte_offset=0, data_type="DINT"),
+        MachineStateLog(plc_id=plant[0], state="idle", started_at=start + timedelta(minutes=10),
+                        ended_at=start + timedelta(minutes=10, seconds=30)),
+        MachineStateLog(plc_id=plant[0], state="idle", started_at=start + timedelta(minutes=20),
+                        ended_at=start + timedelta(minutes=25))])
+    session.commit()
+    service, user = OperatorService(session), AuthService(session).users.by_username("olga")
+    for reason, state in ((people, "stopped"), (belt, "breakdown"), (people, "stopped")):
+        service.set_breakdown_reason(row.id, reason.id, user, now)
+        assert (row.state, row.reason_code_id) == (state, reason.id)
+    view = service.shift(plant[0], "current", now).breakdowns
+    assert [b.state for b in view] == ["idle", "stopped"]  # the short wait is left out
+    service.set_breakdown_reason(view[0].id, people.id, user, now)
+    assert session.get(MachineStateLog, view[0].id).state == "idle"
+    live = OeeService(session).live(now).machines[0]
+    assert [(x.reason, x.amount) for x in live.category_reasons if x.reason == "Manpower"] == [("Manpower", 14 * 60)]

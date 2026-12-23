@@ -82,13 +82,19 @@ Operators choose the part they are running. Until they do, the ideal cycle time 
 
 If a PLC has no machine status, map only the total count. The line is **running** while parts arrive and
 **stopped** when none arrive for the time set on the PLC page (60 seconds by default, and at least two cycles).
-The stop is counted from the last part. When an operator gives it a reason, it becomes a breakdown.
+The stop is counted from the last part. When an operator gives it a Machine reason, it becomes a breakdown.
 
 ## Operators
 
 Add operators on the **Users** page. They log in on a phone or PC, choose a machine, and pick the
-reason for each breakdown or stop in this shift or the last one. They can enter rejects for machines whose
+reason for each breakdown, stop, or idle time over a minute in this shift or the last one. They can enter rejects for machines whose
 reject reasons are set to come from the operator (PLC settings).
+
+## Losses
+
+On the **Reasons** page, give each loss reason a category: Machine, Material, Method or Manpower. **Reports** then shows
+the lost time by category (level 1) and by reason (level 2), a waterfall from planned time to good parts, and scrap by day.
+Changing a reason's category also changes it in reports about the past.
 
 ## How OEE is calculated
 

@@ -10,6 +10,7 @@ from app.repositories.settings_repository import SettingsRepository
 from app.schemas.oee import (HourOut, LiveMachine, LiveOut, ReasonAmount, RecentBreakdown,
                              ShiftOut)
 
+from .losses import NO_REASON, category_name
 from .oee_calculation import Figures, StatePeriod, calculate, timeline
 from .recorder import GRACE, stop_time
 from .settings_service import SHUTDOWN_REDUCES_OEE
@@ -49,8 +50,8 @@ class OeeService:
         # If the collector has stopped, the last state is only known until its last reading.
         seen = status.last_seen_at if status else None
         known_until = now if seen and now - seen <= GRACE else seen or run.start
-        return [StatePeriod(state, start, end or max(start, known_until), reason)
-                for state, start, end, reason in self.production.states(plc_id, run.start, min(now, run.end))]
+        return [StatePeriod(state, start, end or max(start, known_until), reason, category)
+                for state, start, end, reason, category in self.production.states(plc_id, run.start, min(now, run.end))]
 
     def figures(self, plc_id: int, run: ShiftRun, now: datetime, status: PlcStatus | None,
                 states: list[StatePeriod] | None = None) -> Figures:
@@ -82,7 +83,7 @@ class OeeService:
             machine.error = status.error
             machine.since = status.last_seen_at
             if status.last_seen_at and now - status.last_seen_at <= GRACE:
-                for state, since, _, reason in self.production.states(plc.id, now, now + GRACE):
+                for state, since, _, reason, _ in self.production.states(plc.id, now, now + GRACE):
                     machine.state, machine.since, machine.reason = state, since, reason
                 machine.tags = status.extras or {}
         if run:
@@ -104,8 +105,16 @@ class OeeService:
             for name in ("oee", "availability", "performance", "quality", "total", "good", "rejected",
                          "run_sec", "idle_sec", "stopped_sec", "breakdown_sec", "shutdown_sec", "no_data_sec"):
                 setattr(machine, name, getattr(f, name))
-            machine.reject_reasons = _amounts(rejects, "No reason given")
-            machine.breakdown_reasons = _amounts(f.breakdown_reasons, "No reason given")
+            machine.reject_reasons = _amounts(rejects, NO_REASON)
+            machine.breakdown_reasons = _amounts(f.breakdown_reasons, NO_REASON)
+            reasons: dict[str | None, float] = {}
+            categories: dict[str | None, float] = {}
+            for (category, reason), seconds in f.losses.items():
+                reasons[reason] = reasons.get(reason, 0) + seconds
+                name = category_name(category, reason)
+                categories[name] = categories.get(name, 0) + seconds
+            machine.loss_reasons = _amounts(reasons, NO_REASON)
+            machine.category_reasons = _amounts(categories, NO_REASON)
         return machine
 
     def _hourly(self, plc_id: int, run: ShiftRun, now: datetime, states: list[StatePeriod],

@@ -51,7 +51,7 @@ class Props(Strict):
     colours: ColourRules | None = None
     field: Figure | None = None
     text: Annotated[str, Field(max_length=200)] | None = None
-    kind: Literal["reject", "breakdown", "time", "parts"] | None = None
+    kind: Literal["reject", "breakdown", "loss", "category", "time", "parts"] | None = None
     colour: Hex | None = None  # of the line in a line graph
     image: int | None = None
     # A value read straight from the PLC. An empty address means it is not set yet.
@@ -85,8 +85,8 @@ class LayoutComponent(Strict):
             raise ValueError("Choose what this line graph shows.")
         if self.type == "pie" and p.kind is None:
             raise ValueError("Choose what this pie chart shows.")
-        if self.type == "reasons" and p.kind not in ("reject", "breakdown"):
-            raise ValueError("Choose breakdown or reject reasons.")
+        if self.type == "reasons" and p.kind not in ("reject", "breakdown", "loss", "category"):
+            raise ValueError("Choose which reasons to show.")
         if self.type == "tag" and p.address:
             # Saved in one spelling, because the live values are looked up by it.
             p.address = str(Address.parse(p.address, p.data_type or ""))

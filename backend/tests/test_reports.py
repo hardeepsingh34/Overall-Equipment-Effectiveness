@@ -62,17 +62,17 @@ def test_report(plant, session):
     assert [(d.date.day, d.total) for d in r.days] == [(2, 600), (3, 100)]
     assert [(m.machine, m.total) for m in r.machines] == [("=1+1", 600), ("B", 100)]
     assert [(s.shift, s.machine) for s in r.shifts] == [("Day", "=1+1"), ("Night", "=1+1"), ("Day", "B")]
-    assert [(b.reason, b.seconds, b.count) for b in r.breakdown_reasons] == [
+    assert [(b.reason, b.seconds, b.count) for b in r.losses] == [
         ("No reason given", 6 * HOUR, 1), ("Belt", HOUR, 1)]
     assert [(x.reason, x.quantity) for x in r.reject_reasons] == [("Scratch", 15), ("No reason given", 5)]
-    assert sum(b.seconds for b in r.breakdown_reasons) == r.totals.breakdown_sec
+    assert sum(b.seconds for b in r.losses) == r.totals.breakdown_sec
 
 
 def test_one_machine_and_empty_periods(plant, session):
     service, (a, b) = ReportService(session), plant
     assert service.report(MONDAY, MONDAY + timedelta(days=5), b.id).totals.total == 100
     empty = service.report(date(2025, 1, 1), date(2025, 1, 5))
-    assert empty.totals.oee is None and empty.shifts == [] and empty.breakdown_reasons == []
+    assert empty.totals.oee is None and empty.shifts == [] and empty.losses == [] and empty.waterfall == []
     with pytest.raises(Exception, match="before"):
         service.report(MONDAY, MONDAY - timedelta(days=1))
     with pytest.raises(Exception, match="one year"):
@@ -96,12 +96,38 @@ def test_excel(plant, client, session):
     assert client.get(url).status_code == 403
     client.post("/api/auth/login", json={"username": "admin", "password": "a password"})
     book = load_workbook(BytesIO(client.get(url).content))
-    assert book.sheetnames == ["Machines", "Days", "Shifts", "Breakdown reasons", "Reject reasons", "Breakdowns"]
+    assert book.sheetnames == ["Machines", "Days", "Shifts", "Losses", "Waterfall", "Reject reasons",
+                               "Stops"]
     first = book["Machines"]["A2"]
     assert (first.value, first.data_type) == ("=1+1", "s")  # text, not a formula
     assert book["Machines"]["A4"].value == "All machines"
     assert book["Machines"]["B2"].number_format == "0.0%"
-    rows = list(book["Breakdowns"].iter_rows(min_row=2, values_only=True))
-    assert rows[0] == ("=1+1", datetime(2026, 3, 2, 11), datetime(2026, 3, 2, 13), 120, "Belt") and len(rows) == 2
+    rows = list(book["Stops"].iter_rows(min_row=2, values_only=True))
+    assert rows[0] == ("=1+1", datetime(2026, 3, 2, 11), datetime(2026, 3, 2, 13), 120, "Breakdown",
+                       "No category", "Belt") and len(rows) == 2
     empty = client.get("/api/reports/excel?first=2025-01-01&last=2025-01-02")
     assert load_workbook(BytesIO(empty.content))["Shifts"].max_row == 1
+
+
+def test_losses_by_category_and_waterfall(plant, session):
+    a, _ = plant
+    session.query(ReasonCode).filter_by(text="Belt").update({"category": "machine"})
+    waiting = ReasonCode(kind="breakdown", code=2, text="No operator", category="manpower")
+    session.add(waiting)
+    session.flush()
+    monday = session.query(ShiftSummary).filter_by(plc_id=a.id, total=500).one()
+    monday.run_sec -= HOUR  # the idle hour below
+    session.add(MachineStateLog(plc_id=a.id, state="idle", started_at=local(MONDAY, time(9)),
+                                ended_at=local(MONDAY, time(10)), reason_code_id=waiting.id))
+    session.commit()
+    r = ReportService(session).report(MONDAY, MONDAY, a.id)
+    assert {(x.category, x.reason, x.seconds) for x in r.losses} == {
+        ("Machine", "Belt", HOUR), ("Manpower", "No operator", HOUR), ("No reason given", "No reason given", 6 * HOUR)}
+    steps = {w.name: w.seconds / HOUR for w in r.waterfall}
+    assert steps == pytest.approx({
+        "Planned time": 15, "Machine": -1, "Manpower": -1, "No reason given": -6, "Running time": 7,
+        "Slow running": -1, "Rejects": -0.2, "Fully productive": 5.8})
+    assert steps["Fully productive"] / steps["Planned time"] == pytest.approx(r.totals.oee)
+    assert sum(w.seconds for w in r.waterfall if not w.is_total) / HOUR == pytest.approx(5.8 - 15)
+    stops = ReportService(session).stops(MONDAY, MONDAY, a.id)
+    assert ("idle", "Manpower", "No operator") in {(x.state, x.category, x.reason) for x in stops}

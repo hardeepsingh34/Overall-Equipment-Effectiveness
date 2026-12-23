@@ -3,9 +3,11 @@ import { listPlcs } from '../../api/plcs.js'
 import { excelUrl, getReport } from '../../api/reports.js'
 import Field from '../../components/common/Field.jsx'
 import Notice from '../../components/common/Notice.jsx'
-import OeeTrend from '../../components/report/OeeTrend.jsx'
-import ReasonBars from '../../components/report/ReasonBars.jsx'
+import DayTrend from '../../components/report/DayTrend.jsx'
+import LossPareto from '../../components/report/LossPareto.jsx'
+import Pareto from '../../components/report/Pareto.jsx'
 import TotalsTable from '../../components/report/TotalsTable.jsx'
+import Waterfall from '../../components/report/Waterfall.jsx'
 import { count, day, duration, percent } from '../../utils/format.js'
 
 const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -59,7 +61,7 @@ export default function Reports() {
               {[['OEE', percent(t.oee)], ['Availability', percent(t.availability)], ['Performance', percent(t.performance)],
                 ['Quality', percent(t.quality)], ['Parts made', count(t.total)], ['Rejected', count(t.rejected)],
                 ...(t.target ? [['Target reached', percent(t.attainment)]] : []),
-                ...(t.stopped_sec ? [['Stopped, no reason', duration(t.stopped_sec)]] : []),
+                ...(t.stopped_sec ? [['Stopped time', duration(t.stopped_sec)]] : []),
                 ['Breakdown time', duration(t.breakdown_sec)], ['No data', duration(t.no_data_sec)]].map(([name, value]) => (
                 <div key={name}><dt>{name}</dt><dd>{value}</dd></div>
               ))}
@@ -67,16 +69,27 @@ export default function Reports() {
           </section>
           <section className="card">
             <h2>OEE by day</h2>
-            <OeeTrend days={report.days} />
+            <DayTrend days={report.days} full label="OEE" value={(d) => d.oee} note={(d) => [
+              `Availability ${percent(d.availability)}`, `Performance ${percent(d.performance)}`, `Quality ${percent(d.quality)}`]} />
             <details><summary>Table of days</summary><TotalsTable keys={[['Day', (r) => day(r.date)]]} rows={report.days} /></details>
           </section>
           {many && <section className="card"><h2>Machines</h2><TotalsTable keys={[['Machine', (r) => r.machine]]} rows={report.machines} /></section>}
-          <div className="cards">
-            <section className="card"><h2>Breakdown reasons</h2>
-              <ReasonBars show={duration} rows={report.breakdown_reasons.map((r) => ({ reason: r.reason, amount: r.seconds, count: r.count }))} /></section>
-            <section className="card"><h2>Reject reasons</h2>
-              <ReasonBars show={count} rows={report.reject_reasons.map((r) => ({ reason: r.reason, amount: r.quantity }))} /></section>
-          </div>
+          {report.waterfall.length > 0 && (
+            <section className="card">
+              <h2>From planned time to good parts</h2>
+              <p className="muted">Each step shows the time lost. The last bar as a share of planned time is the OEE.</p>
+              <Waterfall steps={report.waterfall} />
+              {t.performance == null && <p className="muted">Slow running and rejects need an ideal cycle time for every shift.</p>}
+            </section>
+          )}
+          <LossPareto losses={report.losses} />
+          <section className="card">
+            <h2>Scrap by day</h2>
+            <DayTrend days={report.days} label="scrap" value={(d) => (d.total ? d.rejected / d.total : null)}
+              note={(d) => [`${count(d.rejected)} of ${count(d.total)} parts rejected`]} />
+            <h3>Reject reasons</h3>
+            <Pareto heading="Reason" show={count} rows={report.reject_reasons.map((r) => ({ name: r.reason, amount: r.quantity }))} />
+          </section>
           <section className="card">
             <h2>Shifts</h2>
             <TotalsTable keys={[['Day', (r) => day(r.date)], ['Shift', (r) => r.shift], ['Machine', (r) => r.machine]]} rows={[...report.shifts].reverse()} />

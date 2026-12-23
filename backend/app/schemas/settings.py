@@ -51,8 +51,12 @@ class SchedulesOut(BaseModel):
     earliest: date  # first date new shift times can start
 
 
+Category = Literal["machine", "material", "method", "manpower"]
+
+
 class ReasonUpdate(BaseModel):
     text: ReasonText
+    category: Category | None = None
     is_active: bool = True
 
 

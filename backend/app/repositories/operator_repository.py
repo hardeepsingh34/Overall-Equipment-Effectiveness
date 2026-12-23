@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import MachineStateLog, ProductionCount, ReasonCode, RejectLog, ShiftSummary, User
+
+LONG_IDLE = timedelta(minutes=1)  # shorter waits are not worth explaining
 
 
 class OperatorRepository:
@@ -11,11 +13,14 @@ class OperatorRepository:
         self.session = session
 
     def breakdowns(self, plc_id: int, start: datetime, end: datetime):
-        """Rows of (breakdown or stop, reason text), newest first."""
+        """Rows of (breakdown, stop or long idle time, reason text), newest first."""
         return self.session.execute(
             select(MachineStateLog, ReasonCode.text)
             .outerjoin(ReasonCode, ReasonCode.id == MachineStateLog.reason_code_id)
-            .where(MachineStateLog.plc_id == plc_id, MachineStateLog.state.in_(("breakdown", "stopped")),
+            .where(MachineStateLog.plc_id == plc_id, 
+                   or_(MachineStateLog.state.in_(("breakdown", "stopped")),
+                       and_(MachineStateLog.state == "idle",
+                            func.coalesce(MachineStateLog.ended_at, func.now()) - MachineStateLog.started_at >= LONG_IDLE)),
                    MachineStateLog.started_at < end,
                    or_(MachineStateLog.ended_at.is_(None), MachineStateLog.ended_at > start))
             .order_by(MachineStateLog.started_at.desc())).all()

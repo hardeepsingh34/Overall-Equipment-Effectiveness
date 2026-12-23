@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, Conflict, NotFound
-from app.models import MachineStateLog, Plc, RejectLog, User
+from app.models import MachineStateLog, Plc, ReasonCode, RejectLog, User
 from app.repositories.operator_repository import OperatorRepository
 from app.repositories.planning_repository import PlanningRepository
 from app.repositories.plc_repository import PlcRepository
@@ -17,6 +17,9 @@ from app.schemas.operator import (Breakdown, OperatorMachine, OperatorShift, Par
 from .oee_service import OeeService
 from .plc_service import PlcService
 from .shift_calendar import ShiftRun, current_run, previous_run
+
+EXPLAINABLE = ("breakdown", "stopped", "idle")
+NOT_A_BREAKDOWN = ("material", "method", "manpower")
 
 
 class OperatorService:
@@ -49,7 +52,7 @@ class OperatorService:
         if run is None:
             return OperatorShift(machine_id=plc.id, machine_name=plc.name, shift=None, **parts)
         plan = planning.plan_for(plc_id, run.date, run.start_time)
-        choices = {kind: [ReasonChoice(id=r.id, code=r.code, text=r.text)
+        choices = {kind: [ReasonChoice(id=r.id, code=r.code, text=r.text, category=r.category)
                           for r in self.repository.reasons(plc_id, kind)]
                    for kind in ("breakdown", "reject")}
         total, counted, logged = self.repository.totals(plc_id, run.start, run.end)
@@ -87,7 +90,7 @@ class OperatorService:
 
     def set_breakdown_reason(self, breakdown_id: int, reason_id: int, user: User, now: datetime) -> None:
         row = self.session.get(MachineStateLog, breakdown_id)
-        if row is None or row.state not in ("breakdown", "stopped"):
+        if row is None or row.state not in EXPLAINABLE:
             raise NotFound("This breakdown no longer exists.")
         plc = PlcRepository(self.session).get(row.plc_id)
         previous = self._run("previous", now) or self._run("current", now)
@@ -97,8 +100,11 @@ class OperatorService:
             raise Conflict("This reason came from the PLC.")
         self._check_reason(row.plc_id, "breakdown", reason_id)
         row.reason_code_id, row.reason_user_id = reason_id, user.id
-        if row.state == "stopped":
-            row.state = "breakdown"  # now somebody knows what it was
+        by_count = row.plc_id in PlcRepository(self.session).count_only_ids()
+        if row.state == "stopped" or (by_count and row.state == "breakdown"):
+            # The line cannot say what happened, so the reason decides. Waiting for material is no breakdown.
+            category = self.session.get(ReasonCode, reason_id).category
+            row.state = "stopped" if category in NOT_A_BREAKDOWN else "breakdown"
             self.session.flush()
             for run in filter(None, (self._run("current", now), self._run("previous", now))):
                 if summary := self.repository.summary(row.plc_id, run.shift_id, run.date):

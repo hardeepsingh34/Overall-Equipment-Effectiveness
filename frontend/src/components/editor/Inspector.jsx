@@ -1,6 +1,6 @@
 import Field from '../common/Field.jsx'
 import AddressFields from './AddressFields.jsx'
-import { CATALOGUE, FIGURES, HOURLY, isRatio, PIES, RATIOS } from './catalogue.js'
+import { CATALOGUE, FIGURES, HOURLY, isRatio, PIES, RATIOS, REASONS } from './catalogue.js'
 import ColourInput from './ColourInput.jsx'
 import ColourRules from './ColourRules.jsx'
 import ImagePicker from './ImagePicker.jsx'
@@ -45,8 +45,8 @@ export default function Inspector({ component: c, layout, machines, screenPlc, o
           </select>
         </Field>
       )}
-      {['hourly', 'pie'].filter(has).map((name) => {
-        const [key, list] = name === 'pie' ? ['kind', PIES] : ['field', HOURLY]
+      {['hourly', 'pie', 'reasons'].filter(has).map((name) => {
+        const [key, list] = { pie: ['kind', PIES], reasons: ['kind', REASONS], hourly: ['field', HOURLY] }[name]
         const labels = Object.fromEntries(list)
         return (
           <Field key={name} label="Shows">
@@ -59,14 +59,6 @@ export default function Inspector({ component: c, layout, machines, screenPlc, o
         )
       })}
       {has('line') && <ColourInput label="Line colour" value={c.props.colour} fallback="#338ced" onChange={(colour) => set({ colour }, 'line')} />}
-      {has('kind') && (
-        <Field label="Shows">
-          <select value={c.props.kind} onChange={(e) => set({ kind: e.target.value,
-            label: e.target.value === 'reject' ? 'Reject reasons' : 'Breakdown reasons' })}>
-            <option value="reject">Reject reasons</option><option value="breakdown">Breakdown reasons</option>
-          </select>
-        </Field>
-      )}
       {has('text') && <Field label="Text" name="text" required={false} maxLength={200} value={c.props.text ?? ''} onChange={(e) => set({ text: e.target.value }, 'words')} />}
       {has('label') && <Field label="Title" name="label" required={false} maxLength={80} value={c.props.label ?? ''} onChange={(e) => set({ label: e.target.value }, 'words')} />}
       {has('address') && <AddressFields key={c.id} props={c.props} plcId={c.props.machine ?? screenPlc} onChange={set} />}

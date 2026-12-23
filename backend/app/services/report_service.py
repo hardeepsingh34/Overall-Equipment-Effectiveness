@@ -8,15 +8,15 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.models import ShiftSummary
 from app.repositories.report_repository import ReportRepository, Window
-from app.schemas.report import (BreakdownReasonRow, BreakdownRow, DayTotals, MachineTotals,
-                                RejectReasonRow, Report, ShiftRow, Totals)
+from app.schemas.report import (DayTotals, LossRow, MachineTotals, RejectReasonRow, Report, ShiftRow,
+                                StopRow, Totals, WaterfallStep)
 
+from .losses import NO_REASON, category_name, waterfall
 from .oee_calculation import Figures
 from .shift_calendar import run_of
 
 MAX_DAYS = 366
-MAX_BREAKDOWNS = 50_000
-NO_REASON = "No reason given"
+MAX_STOPS = 50_000
 _SUMS = ("planned_sec", "run_sec", "stopped_sec", "breakdown_sec", "shutdown_sec", "no_data_sec", "total", "rejected")
 
 
@@ -64,8 +64,15 @@ class ReportService:
                        - sum(r.quantity for r in rejects if r.machine == name))
             if missing > 0:
                 rejects.append(RejectReasonRow(machine=name, reason=NO_REASON, quantity=missing))
+        losses = [LossRow(machine=names[plc], category=category_name(category, reason), reason=reason or NO_REASON,
+                          seconds=seconds, count=count)
+                  for plc, category, reason, seconds, count in self.repository.losses(working)]
+        totals = Totals(**add_up(planned))
+        steps = waterfall(totals.planned_sec, totals.run_sec, totals.performance, totals.oee,
+                          [(x.category, x.seconds) for x in losses]) if totals.planned_sec > 0 else []
         return Report(
-            first=first, last=last, totals=Totals(**add_up(planned)),
+            first=first, last=last, totals=totals, losses=losses,
+            waterfall=[WaterfallStep(name=name, seconds=seconds, is_total=total) for name, seconds, total in steps],
             days=[DayTotals(date=day, **add_up(p for p in planned if p[0].shift_date == day))
                   for day in sorted({s.shift_date for s in summaries})],
             machines=[MachineTotals(machine_id=plc, machine=name,
@@ -73,13 +80,10 @@ class ReportService:
                       for plc, name in names.items()],
             shifts=[ShiftRow(date=summary.shift_date, shift=shift.name, machine=name, **add_up([(summary, target)]))
                     for summary, shift, name, target in rows],
-            breakdown_reasons=[BreakdownReasonRow(machine=names[plc], reason=reason or NO_REASON,
-                                                  seconds=seconds, count=count)
-                               for plc, reason, seconds, count in self.repository.breakdown_reasons(working)],
             reject_reasons=rejects)
 
-    def breakdowns(self, first: date, last: date, plc_id: int | None = None) -> list[BreakdownRow]:
+    def stops(self, first: date, last: date, plc_id: int | None = None) -> list[StopRow]:
         _, working, _, names = self._load(first, last, plc_id)
-        return [BreakdownRow(machine=names[plc], start=start.astimezone(), end=end.astimezone(),
-                             reason=reason or NO_REASON)
-                for plc, start, end, reason, _ in self.repository.breakdowns(working, MAX_BREAKDOWNS)]
+        return [StopRow(machine=names[plc], start=start.astimezone(), end=end.astimezone(), state=state,
+                        category=category_name(category, reason), reason=reason or NO_REASON)
+                for plc, start, end, state, category, reason, _ in self.repository.stops(working, MAX_STOPS)]

@@ -1,13 +1,13 @@
 :root {
   color-scheme: light dark;
   --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --muted: #666666;
-  --border: #dddddd; --accent: #2370cd; --bad: #b3282a; --error: #fdeaea; --success: #e7f6e9;
+  --border: #dddddd; --accent: #2370cd; --bad: #b3282a; --error: #fdeaea; --loss: #f47230; --success: #e7f6e9;
   font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c;
-    --border: #3a3a3a; --accent: #338ced; --bad: #f08585; --error: #3a1b1b; --success: #16301a;
+    --border: #3a3a3a; --accent: #338ced; --bad: #f08585; --error: #3a1b1b; --loss: #e76624; --success: #16301a;
   }
 }
 * { box-sizing: border-box; }
@@ -111,7 +111,7 @@ thead th { font-size: 13px; font-weight: 400; color: var(--muted); }
 .pick:hover { border-color: var(--accent); }
 .entry { display: grid; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
 .entry.row { display: flex; }
-.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
 .choices button { height: auto; min-height: 56px; padding: 8px 12px; }
 button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #ffffff; }
 @media (max-width: 640px) { .topbar nav { order: 1; flex-basis: 100%; } }
@@ -128,6 +128,22 @@ button[aria-pressed='true'] { background: var(--accent); border-color: var(--acc
 .trend circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .tip { position: absolute; z-index: 1; width: 170px; padding: 8px 12px; pointer-events: none; font-size: 13px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
-.reason-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
-.reason-bar div { height: 10px; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
-.reason-bar::after { content: ''; flex-basis: 100%; }
+.pareto tbody th { font-weight: 400; }
+.pareto button { height: auto; min-height: 32px; padding: 4px 10px; }
+.pareto .bar { width: 45%; min-width: 80px; }
+.pareto .end { white-space: nowrap; }
+.pareto .bar div { height: 14px; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.pareto .bar .minor { opacity: 0.45; }
+.waterfall { display: grid; gap: 6px; }
+.waterfall .step { display: grid; grid-template-columns: minmax(96px, 150px) 1fr minmax(96px, 150px); gap: 12px; align-items: center; }
+.waterfall .total { font-weight: 600; }
+.waterfall .track { position: relative; height: 24px; }
+.waterfall .track div { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.waterfall .track .loss { background: var(--loss); border-radius: 4px; }
+.waterfall .track .gain { opacity: 0.45; border-radius: 4px; }
+.waterfall .end { font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .waterfall .step { grid-template-columns: 1fr auto; gap: 2px 12px; }
+  .waterfall .track { grid-column: 1 / -1; grid-row: 2; height: 14px; }
+  .pareto th, .pareto td { padding: 8px 5px; }
+}

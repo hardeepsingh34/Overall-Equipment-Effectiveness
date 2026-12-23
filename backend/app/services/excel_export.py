@@ -6,7 +6,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from app.schemas.report import BreakdownRow, Report, Totals
+from app.schemas.report import Report, StopRow, Totals
 
 PERCENT, COUNT, MINUTES, DAY, MOMENT = "0.0%", "#,##0", "#,##0.0", "dd-mm-yyyy", "dd-mm-yyyy hh:mm"
 _FIGURES = [("OEE", PERCENT), ("Availability", PERCENT), ("Performance", PERCENT), ("Quality", PERCENT),
@@ -44,7 +44,7 @@ def _sheet(book: Workbook, title: str, columns: list[tuple[str, str | None]], ro
     sheet.auto_filter.ref = sheet.dimensions
 
 
-def to_excel(report: Report, breakdowns: list[BreakdownRow]) -> bytes:
+def to_excel(report: Report, stops: list[StopRow]) -> bytes:
     book = Workbook()
     book.remove(book.active)
     _sheet(book, "Machines", [("Machine", None), *_FIGURES],
@@ -53,16 +53,19 @@ def to_excel(report: Report, breakdowns: list[BreakdownRow]) -> bytes:
     _sheet(book, "Days", [("Date", DAY), *_FIGURES], [[d.date, *_figures(d)] for d in report.days])
     _sheet(book, "Shifts", [("Date", DAY), ("Shift", None), ("Machine", None), *_FIGURES],
            [[s.date, s.shift, s.machine, *_figures(s)] for s in report.shifts])
-    _sheet(book, "Breakdown reasons",
-           [("Machine", None), ("Reason", None), ("Minutes", MINUTES), ("Breakdowns", COUNT)],
-           [[r.machine, r.reason, r.seconds / 60, r.count] for r in report.breakdown_reasons])
+    _sheet(book, "Losses", [("Machine", None), ("Category", None), ("Reason", None), ("Minutes", MINUTES),
+                            ("Stops", COUNT)],
+           [[r.machine, r.category, r.reason, r.seconds / 60, r.count] for r in report.losses])
+    planned = report.waterfall[0].seconds if report.waterfall else 1
+    _sheet(book, "Waterfall", [("Step", None), ("Minutes", MINUTES), ("Of planned time", PERCENT)],
+           [[w.name, w.seconds / 60, w.seconds / planned] for w in report.waterfall])
     _sheet(book, "Reject reasons", [("Machine", None), ("Reason", None), ("Parts", COUNT)],
            [[r.machine, r.reason, r.quantity] for r in report.reject_reasons])
     # Excel has no time zones, so these are clock times in the plant.
-    _sheet(book, "Breakdowns", [("Machine", None), ("Start", MOMENT), ("End", MOMENT),
-                                ("Minutes", MINUTES), ("Reason", None)],
-           [[b.machine, b.start.replace(tzinfo=None), b.end.replace(tzinfo=None),
-             (b.end - b.start).total_seconds() / 60, b.reason] for b in breakdowns])
+    _sheet(book, "Stops", [("Machine", None), ("Start", MOMENT), ("End", MOMENT), ("Minutes", MINUTES),
+                           ("Type", None), ("Category", None), ("Reason", None)],
+           [[x.machine, x.start.replace(tzinfo=None), x.end.replace(tzinfo=None),
+             (x.end - x.start).total_seconds() / 60, x.state.capitalize(), x.category, x.reason] for x in stops])
     out = BytesIO()
     book.save(out)
     return out.getvalue()

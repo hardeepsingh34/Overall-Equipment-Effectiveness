@@ -67,7 +67,7 @@ function Status({ props, machine, live, w, h }) {
   if (machine) {
     const time = machine.since ? duration((Date.parse(live.time) - Date.parse(machine.since)) / 1000) : ''
     if (machine.state === 'no_data') detail = machine.error || (time ? `Last read ${time} ago` : 'Not read yet')
-    else detail = [machine.state === 'breakdown' && (machine.reason || 'No reason given'), time].filter(Boolean).join(', ')
+    else detail = [machine.reason || (machine.state === 'breakdown' && 'No reason given'), time].filter(Boolean).join(', ')
   }
   // Long details use two lines, so they stay readable from a distance.
   const single = fit(detail, w * 0.92, h * 0.24)

@@ -20,6 +20,7 @@ class ReasonChoice(BaseModel):
     id: int
     code: int
     text: str
+    category: str | None = None
 
 
 class PartChoice(BaseModel):
@@ -30,7 +31,7 @@ class PartChoice(BaseModel):
 
 class Breakdown(BaseModel):
     id: int
-    state: str  # "breakdown", or "stopped" until someone says why
+    state: str  # breakdown, stopped or idle
     started_at: datetime
     ended_at: datetime | None
     reason_id: int | None
