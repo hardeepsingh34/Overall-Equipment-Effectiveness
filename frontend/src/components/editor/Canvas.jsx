@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import Screen, { boxOf } from '../display/Screen.jsx'
 import { CATALOGUE, moved, resized } from './catalogue.js'
 
+const EDGES = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']
 const KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 /** The screen with live values, and a handle on every component to move and resize it. */
 export default function Canvas({ layout, plcId, live, shape, selected, onSelect, onChange, onRemove }) {
   const holder = useRef(null)
   const [width, setWidth] = useState(0)
-  const [drag, setDrag] = useState(null) // { id, resize, startX, startY, next }
+  const [drag, setDrag] = useState(null) // { id, edge, startX, startY, next }
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
@@ -22,12 +23,12 @@ export default function Canvas({ layout, plcId, live, shape, selected, onSelect,
   const shown = drag
     ? { ...layout, components: layout.components.map((c) => (c.id === drag.id ? drag.next : c)) } : layout
 
-  const start = (event, c, resize) => {
+  const start = (event, c, edge) => {
     if (event.button !== 0) return
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
     onSelect(c.id)
-    setDrag({ id: c.id, resize, startX: event.clientX, startY: event.clientY, next: c })
+    setDrag({ id: c.id, edge, startX: event.clientX, startY: event.clientY, next: c })
   }
   const move = (event) => {
     if (!drag) return
@@ -35,8 +36,9 @@ export default function Canvas({ layout, plcId, live, shape, selected, onSelect,
     if (!c) return
     const dx = Math.round((event.clientX - drag.startX) / (drawn / layout.columns))
     const dy = Math.round((event.clientY - drag.startY) / (height / layout.rows))
-    setDrag({ ...drag, next: (drag.resize ? resized : moved)(c, dx, dy, layout) })
+    setDrag({ ...drag, next: drag.edge ? resized(c, dx, dy, layout, drag.edge) : moved(c, dx, dy, layout) })
   }
+  const chosen = shown.components.find((c) => c.id === selected)
   const stop = () => {
     if (!drag) return
     const before = layout.components.find((x) => x.id === drag.id)
@@ -62,13 +64,17 @@ export default function Canvas({ layout, plcId, live, shape, selected, onSelect,
               aria-label={`${CATALOGUE[c.type].label}, column ${c.x + 1}, row ${c.y + 1}, ${c.w} by ${c.h}`}
               className={`handle${c.id === selected ? ' chosen' : ''}`} style={boxOf(c, layout, drawn, height)}
               onFocus={() => onSelect(c.id)} onKeyDown={(e) => key(e, c)}
-              onPointerDown={(e) => start(e, c, false)} onPointerMove={move} onPointerUp={stop} onPointerCancel={() => setDrag(null)}>
-              {c.id === selected && (
-                <span className="corner" onPointerDown={(e) => start(e, c, true)} onPointerMove={move}
-                  onPointerUp={stop} onPointerCancel={() => setDrag(null)} />
-              )}
-            </div>
+              onPointerDown={(e) => start(e, c, null)} onPointerMove={move} onPointerUp={stop} onPointerCancel={() => setDrag(null)} />
           ))}
+          {/* Drawn last, so other components never cover the grips. */}
+          {chosen && (
+            <div className="grips" style={boxOf(chosen, layout, drawn, height)}>
+              {EDGES.map((edge) => (
+                <span key={edge} className={`grip ${edge}`} onPointerDown={(e) => start(e, chosen, edge)}
+                  onPointerMove={move} onPointerUp={stop} onPointerCancel={() => setDrag(null)} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

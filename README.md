@@ -62,7 +62,7 @@ so keep it on a trusted network and never open it to the internet.
 
 ## Design the screens
 
-Open **Screens** and press **Edit design**. Drag a component to move it, pull its corner to resize it, and
+Open **Screens** and press **Edit design**. Drag a component to move it, pull any side or corner to resize it, and
 click it to change its data, colours and text size. **PLC value** shows any DB address you type.
 
 Changes are saved as a draft. The LED only changes when you press **Publish**. The last 20 earlier versions

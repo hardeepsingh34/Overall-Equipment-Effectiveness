@@ -7,8 +7,18 @@
 .handle { position: absolute; cursor: move; touch-action: none; border-radius: 6px; }
 .handle:hover { outline: 1px dashed #b8b8b8; }
 .handle.chosen { outline: 2px solid #338ced; }
-.corner { position: absolute; right: -8px; bottom: -8px; width: 20px; height: 20px; border-radius: 4px;
-  background: #338ced; border: 2px solid #ffffff; cursor: nwse-resize; touch-action: none; }
+.grips { position: absolute; pointer-events: none; }
+/* The area that can be grabbed is larger than the square that is drawn. */
+.grip { position: absolute; width: 24px; height: 24px; pointer-events: auto; touch-action: none; }
+.grip::after { content: ''; position: absolute; top: 6px; left: 6px; width: 12px; height: 12px; border-radius: 3px;
+  background: #338ced; border: 2px solid #ffffff; }
+.grip.n, .grip.s { left: 12px; right: 12px; width: auto; height: 14px; cursor: ns-resize; }
+.grip.w, .grip.e { top: 12px; bottom: 12px; height: auto; width: 14px; cursor: ew-resize; }
+.grip.n::after, .grip.s::after { left: calc(50% - 6px); top: 1px; }
+.grip.w::after, .grip.e::after { top: calc(50% - 6px); left: 1px; }
+.grip.n { top: -7px; } .grip.s { bottom: -7px; } .grip.w { left: -7px; } .grip.e { right: -7px; }
+.grip.nw { top: -12px; left: -12px; cursor: nwse-resize; } .grip.se { bottom: -12px; right: -12px; cursor: nwse-resize; }
+.grip.ne { top: -12px; right: -12px; cursor: nesw-resize; } .grip.sw { bottom: -12px; left: -12px; cursor: nesw-resize; }
 .palette, .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .workspace aside, .workspace aside .stack, .workspace aside .field { grid-template-columns: minmax(0, 1fr); }
 .workspace aside .field > input, .workspace aside .field > select { width: 100%; }

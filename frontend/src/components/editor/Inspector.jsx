@@ -4,11 +4,12 @@ import { CATALOGUE, FIGURES, isRatio, RATIOS } from './catalogue.js'
 import ColourInput from './ColourInput.jsx'
 import ColourRules from './ColourRules.jsx'
 import ImagePicker from './ImagePicker.jsx'
+import SizeFields from './SizeFields.jsx'
 
 const STYLE_COLOURS = [['text', 'Text colour', '#ffffff'], ['background', 'Background', '#1c1c1c'], ['border', 'Border', '#333333']]
 
 /** Settings of the chosen component. */
-export default function Inspector({ component: c, machines, screenPlc, onChange, onCopy, onRemove, onLayer }) {
+export default function Inspector({ component: c, layout, machines, screenPlc, onChange, onCopy, onRemove, onLayer }) {
   const { label, options, style: styles } = CATALOGUE[c.type]
   const has = (name) => options.includes(name)
   // Typing and colour dragging are grouped, so one undo reverts them.
@@ -76,13 +77,14 @@ export default function Inspector({ component: c, machines, screenPlc, onChange,
           <ColourInput key={name} label={text} value={style[name]} fallback={fallback} onChange={(v) => setStyle({ [name]: v })} />
         ))}
       </div>
+      <SizeFields component={c} layout={layout} onChange={onChange} />
       <div className="row">
         <button onClick={onCopy}>Duplicate</button>
         <button onClick={() => onLayer('front')}>To front</button>
         <button onClick={() => onLayer('back')}>To back</button>
         <button className="danger" onClick={onRemove}>Delete</button>
       </div>
-      <small>Drag to move, or pull the corner to resize. Arrow keys move it, Shift and arrow keys resize it.</small>
+      <small>Drag to move, or pull any side or corner to resize. Arrow keys move it, Shift and arrow keys resize it.</small>
     </div>
   )
 }

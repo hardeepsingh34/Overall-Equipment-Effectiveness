@@ -86,8 +86,8 @@ class LayoutComponent(Strict):
 
 
 class Layout(Strict):
-    columns: int = Field(ge=1, le=60)
-    rows: int = Field(ge=1, le=200)
+    columns: int = Field(ge=1, le=240)
+    rows: int = Field(ge=1, le=800)
     components: list[LayoutComponent] = Field(max_length=100)
 
     @model_validator(mode="after")

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { discardDraft, openEditor, publish } from '../../api/editor.js'
 import Notice from '../../components/common/Notice.jsx'
 import Canvas from '../../components/editor/Canvas.jsx'
-import { place } from '../../components/editor/catalogue.js'
+import { place, refined } from '../../components/editor/catalogue.js'
 import Inspector from '../../components/editor/Inspector.jsx'
 import Preview from '../../components/editor/Preview.jsx'
 import ScreenPanel from '../../components/editor/ScreenPanel.jsx'
@@ -35,8 +35,9 @@ function Editor({ slug }) {
 
   const show = useCallback((next) => {
     setInfo(next)
-    draft.loaded(next.layout, next.base)
-    reset(next.layout)
+    const fine = refined(next.layout)
+    draft.loaded(fine, next.base)
+    reset(fine)
     setSelected(null)
   }, [draft.loaded, reset])
   useEffect(() => { run(async () => show(await openEditor(slug))) }, [slug, show])
@@ -104,11 +105,11 @@ function Editor({ slug }) {
           {component ? (
             <>
               <button onClick={() => setSelected(null)}>Back to components</button>
-              <Inspector component={component} machines={live.machines} screenPlc={info.plc_id} onChange={update}
+              <Inspector component={component} layout={layout} machines={live.machines} screenPlc={info.plc_id} onChange={update}
                 onCopy={() => add(component.type, component.props, [component.w, component.h])}
                 onRemove={() => remove(component.id)} onLayer={layer} />
             </>
-          ) : <ScreenPanel info={info} onAdd={add} onReplace={(next) => { setMessage(''); set(next); setSelected(null) }} />}
+          ) : <ScreenPanel info={info} onAdd={add} onReplace={(next) => { setMessage(''); set(refined(next)); setSelected(null) }} />}
         </aside>
       </div>
       {previewing && <Preview layout={layout} plcId={info.plc_id} live={live} shape={shape} onClose={() => setPreviewing(false)} />}
