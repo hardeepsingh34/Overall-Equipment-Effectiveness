@@ -8,6 +8,7 @@ from app.models import ReasonCode, Shift, ShiftBreak, ShiftSchedule
 from app.repositories.settings_repository import SettingsRepository
 from app.schemas.settings import (OeeSettings, ReasonIn, ReasonUpdate, ScheduleIn, SchedulesOut)
 
+from .andon_service import ANDON_AFTER_MIN, DEFAULT_AFTER_MIN
 from .shift_calendar import check_shifts
 
 SHUTDOWN_REDUCES_OEE = "shutdown_reduces_oee"
@@ -21,10 +22,12 @@ class SettingsService:
     # Calculation
 
     def oee_settings(self) -> OeeSettings:
-        return OeeSettings(shutdown_reduces_oee=self.repository.value(SHUTDOWN_REDUCES_OEE, True))
+        return OeeSettings(shutdown_reduces_oee=self.repository.value(SHUTDOWN_REDUCES_OEE, True),
+                           andon_after_min=self.repository.value(ANDON_AFTER_MIN, DEFAULT_AFTER_MIN))
 
     def save_oee_settings(self, data: OeeSettings) -> None:
         self.repository.set_value(SHUTDOWN_REDUCES_OEE, data.shutdown_reduces_oee)
+        self.repository.set_value(ANDON_AFTER_MIN, data.andon_after_min)
         self.session.commit()
 
     # Shifts

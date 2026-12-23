@@ -14,6 +14,7 @@ from app.schemas.oee import ShiftOut
 from app.schemas.operator import (Breakdown, OperatorMachine, OperatorShift, PartChoice,
                                   ReasonChoice, RejectEntry, RejectIn)
 
+from .andon_service import AndonService
 from .oee_service import OeeService
 from .plc_service import PlcService
 from .shift_calendar import ShiftRun, current_run, previous_run
@@ -38,6 +39,7 @@ class OperatorService:
             rows = self.repository.breakdowns(machine.id, run.start, run.end) if run else []
             result.append(OperatorMachine(
                 id=machine.id, name=machine.name, state=machine.state, part=machine.part,
+                calls=sum(call.id is not None for call in machine.calls),
                 missing_reasons=sum(row.reason_code_id is None for row, _ in rows)))
         return result
 
@@ -46,7 +48,8 @@ class OperatorService:
         run = self._run(choice, now)
         planning = PlanningRepository(self.session)
         running = planning.running_part(plc_id)
-        parts = {"parts": [PartChoice(id=p.id, number=p.number, ideal_cycle_sec=p.ideal_cycle_sec)
+        parts = {"calls": AndonService(self.session).open_calls().get(plc_id, []),
+                 "parts": [PartChoice(id=p.id, number=p.number, ideal_cycle_sec=p.ideal_cycle_sec)
                            for p in planning.parts_for(plc_id)],
                  "part_id": running and running.id, "part": running and running.number}
         if run is None:

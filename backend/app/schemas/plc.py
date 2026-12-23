@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Port = Annotated[int, Field(ge=1, le=65535)]
 Source = Literal["plc", "operator"]
+Protocol = Literal["s7", "modbus"]
 DbNumber = Annotated[int, Field(ge=1, le=65535)]
 
 
@@ -12,8 +13,11 @@ class PlcIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     ip_address: IPv4Address
     port: Port = 102
+    protocol: Protocol = "s7"
     rack: int = Field(0, ge=0, le=7)
     slot: int = Field(1, ge=0, le=31)
+    unit_id: int = Field(1, ge=0, le=255)
+    low_word_first: bool = False
     enabled: bool = True
     display_order: int = Field(0, ge=0, le=1000)
     ideal_cycle_sec: float | None = Field(None, gt=0, le=86400)
@@ -32,6 +36,7 @@ class PlcOut(PlcIn):
 class ScanRequest(BaseModel):
     network: str = Field(max_length=40)
     port: Port = 102
+    protocol: Protocol = "s7"
 
 
 class ScanResult(BaseModel):

@@ -7,9 +7,11 @@ from app.repositories.planning_repository import PlanningRepository
 from app.repositories.plc_repository import PlcRepository
 from app.repositories.production_repository import ProductionRepository
 from app.repositories.settings_repository import SettingsRepository
+from app.schemas.andon import CallOut
 from app.schemas.oee import (HourOut, LiveMachine, LiveOut, ReasonAmount, RecentBreakdown,
                              ShiftOut)
 
+from .andon_service import ANDON_AFTER_MIN, DEFAULT_AFTER_MIN, AndonService
 from .losses import NO_REASON, category_name
 from .oee_calculation import Figures, StatePeriod, calculate, timeline
 from .recorder import GRACE, stop_time
@@ -67,11 +69,26 @@ class OeeService:
         statuses, mapped = self.production.statuses(), self.plcs.mapped_ids()
         plcs = [p for p in self.plcs.all() if p.enabled]
         watched = [statuses.get(p.id) for p in plcs if p.id in mapped]
+        machines = [self._machine(p, statuses.get(p.id), p.id in mapped, run, now) for p in plcs]
+        calls = AndonService(self.session).open_calls()
+        for machine in machines:
+            machine.calls = calls.get(machine.id) or self._long_stop(machine, run, now)
         return LiveOut(
             time=now, shift=ShiftOut(name=run.name, start=run.start, end=run.end) if run else None,
             collector_running=not watched or any(
                 s and now - s.updated_at < COLLECTOR_TIMEOUT for s in watched),
-            machines=[self._machine(p, statuses.get(p.id), p.id in mapped, run, now) for p in plcs])
+            machines=machines)
+
+    def _long_stop(self, machine: LiveMachine, run: ShiftRun | None, now: datetime) -> list[CallOut]:
+        """An alert for a machine that has been down for long, unless it is a break."""
+        limit = self.settings.value(ANDON_AFTER_MIN, DEFAULT_AFTER_MIN)
+        if (not limit or run is None or machine.state not in ("stopped", "breakdown")
+                or now - machine.since < timedelta(minutes=limit)
+                or not any(start <= now < end for start, end in run.working_periods(run.end))):
+            return []
+        text = "Breakdown" if machine.state == "breakdown" else "Stopped"
+        return [CallOut(id=None, kind="stop", text=f"{text}: {machine.reason}" if machine.reason else text,
+                        since=machine.since, answered=machine.reason is not None)]
 
     def _machine(self, plc: Plc, status: PlcStatus | None, mapped: bool, run: ShiftRun | None,
                  now: datetime) -> LiveMachine:

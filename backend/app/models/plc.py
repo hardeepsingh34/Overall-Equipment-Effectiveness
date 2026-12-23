@@ -13,10 +13,11 @@ DATA_TYPES = ("BOOL", "BYTE", "INT", "WORD", "DINT", "DWORD", "REAL")
 
 
 class Plc(Base):
-    """One S7-1200 and the machine it controls."""
+    """One PLC, HMI or gateway, and the machine it belongs to."""
     __tablename__ = "plcs"
     __table_args__ = (
-        UniqueConstraint("ip_address", "port"),
+        UniqueConstraint("ip_address", "port", "unit_id"),
+        CheckConstraint(one_of("protocol", ("s7", "modbus")), name="protocol"),
         CheckConstraint("ideal_cycle_sec > 0", name="ideal_cycle_positive"),
         CheckConstraint("stop_after_sec > 0", name="stop_after_positive"),
         CheckConstraint(one_of("breakdown_reason_source", REASON_SOURCES), name="breakdown_source"),
@@ -27,8 +28,11 @@ class Plc(Base):
     name: Mapped[str] = mapped_column(String(80), unique=True)
     ip_address: Mapped[str] = mapped_column(INET)
     port: Mapped[int] = mapped_column(server_default="102")
+    protocol: Mapped[str] = mapped_column(String(10), server_default="s7")
     rack: Mapped[int] = mapped_column(server_default="0")
     slot: Mapped[int] = mapped_column(server_default="1")
+    unit_id: Mapped[int] = mapped_column(server_default="1")  # Modbus
+    low_word_first: Mapped[bool] = mapped_column(server_default="false")  # Modbus
     enabled: Mapped[bool] = mapped_column(server_default="true")
     display_order: Mapped[int] = mapped_column(server_default="0")
     # Used when the PLC does not send its own ideal cycle time.
@@ -53,7 +57,7 @@ class TagMapping(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     plc_id: Mapped[int] = mapped_column(ForeignKey("plcs.id", ondelete="CASCADE"))
     field: Mapped[str] = mapped_column(String(40))
-    db_number: Mapped[int]
+    db_number: Mapped[int]  # for Modbus, the function code: see app/plc/modbus.py
     byte_offset: Mapped[int]
     bit_offset: Mapped[int] = mapped_column(server_default="0")
     data_type: Mapped[str] = mapped_column(String(10))

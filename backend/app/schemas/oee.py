@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from .andon import CallOut
+
 
 class ShiftOut(BaseModel):
     name: str
@@ -50,6 +52,7 @@ class LiveMachine(BaseModel):
     run_sec: float = 0
     idle_sec: float = 0
     stopped_sec: float = 0
+    calls: list[CallOut] = []  # Andon: what this machine needs now
     part: str | None = None  # the part running now
     target: int | None = None  # good parts planned for the whole shift
     expected: int | None = None  # good parts planned up to now

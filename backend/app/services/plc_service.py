@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, Conflict, NotFound
 from app.models import Plc
-from app.plc.client import Endpoint, connect
+from app.plc.client import Endpoint
+from app.plc.protocols import connect
 from app.plc.scanner import parse_network, scan
 from app.repositories.plc_repository import PlcRepository
 from app.schemas.plc import ConnectionResult, PlcIn, PlcOut, ScanResult
@@ -14,7 +15,7 @@ from .display_service import DisplayService
 
 
 def endpoint(plc: Plc | PlcIn) -> Endpoint:
-    return Endpoint(str(plc.ip_address), plc.port, plc.rack, plc.slot)
+    return Endpoint(str(plc.ip_address), plc.port, plc.rack, plc.slot, plc.protocol, plc.unit_id)
 
 
 class PlcService:
@@ -43,6 +44,9 @@ class PlcService:
 
     def update(self, plc_id: int, data: PlcIn) -> Plc:
         plc = self.get(plc_id)
+        if data.protocol != plc.protocol and plc_id in self.plcs.mapped_ids():
+            raise Conflict("The saved addresses belong to the other type of connection. Clear them and press "
+                           "Save addresses first.")
         self._fill(plc, data)
         self._commit()
         return plc
@@ -56,14 +60,14 @@ class PlcService:
             raise Conflict("This PLC has recorded production, so it cannot be deleted. "
                            "Switch it off instead.") from None
 
-    def scan(self, network: str, port: int) -> list[ScanResult]:
+    def scan(self, network: str, port: int, protocol: str = "s7") -> list[ScanResult]:
         try:
             parsed = parse_network(network)
         except ValueError as err:
             raise AppError(str(err)) from None
         names = {(str(p.ip_address), p.port): p.name for p in self.plcs.all()}
         self.session.rollback()  # do not hold a database connection while scanning
-        found = scan(parsed, port)
+        found = scan(parsed, port, protocol)
         return [ScanResult(ip=f.ip, is_plc=f.is_plc, model=f.model, added_as=names.get((f.ip, port)))
                 for f in sorted(found, key=lambda f: ip_address(f.ip))]
 
@@ -82,4 +86,4 @@ class PlcService:
             self.session.commit()
         except IntegrityError:
             self.session.rollback()
-            raise Conflict("Another PLC already has this name or IP address.") from None
+            raise Conflict("Another PLC already has this name, or this IP address and unit ID.") from None

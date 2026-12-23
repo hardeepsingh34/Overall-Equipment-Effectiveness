@@ -90,6 +90,22 @@ export default function Reports() {
             <h3>Reject reasons</h3>
             <Pareto heading="Reason" show={count} rows={report.reject_reasons.map((r) => ({ name: r.reason, amount: r.quantity }))} />
           </section>
+          {report.calls.length > 0 && (
+            <section className="card">
+              <h2>Calls for help</h2>
+              <div className="scroll">
+                <table>
+                  <thead><tr><th>Machine</th><th>Call</th><th className="end">Calls</th><th className="end">Average until answered</th><th className="end">Average until solved</th></tr></thead>
+                  <tbody>
+                    {report.calls.map((c) => (
+                      <tr key={c.machine + c.kind}><td>{c.machine}</td><td>{c.kind}</td><td className="end">{count(c.count)}</td>
+                        <td className="end">{c.answer_sec == null ? '–' : duration(c.answer_sec)}</td><td className="end">{c.solve_sec == null ? '–' : duration(c.solve_sec)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
           <section className="card">
             <h2>Shifts</h2>
             <TotalsTable keys={[['Day', (r) => day(r.date)], ['Shift', (r) => r.shift], ['Machine', (r) => r.machine]]} rows={[...report.shifts].reverse()} />

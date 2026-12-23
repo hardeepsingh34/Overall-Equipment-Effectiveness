@@ -18,13 +18,14 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import PlcError
 from app.models import PlcStatus
-from app.plc.address import Address
-from app.plc.client import Endpoint, connect
+from app.plc.client import Endpoint
 from app.plc.fields import count_only
+from app.plc.protocols import address_for, connect, parse_for
 from app.plc.reading import Tag, read_values, to_reading
 from app.repositories.plc_repository import PlcRepository
 from app.repositories.display_repository import DisplayRepository
 from app.services.oee_service import OeeService
+from app.services.plc_service import endpoint
 from app.services.recorder import Recorder, RecordingRules
 
 log = logging.getLogger(__name__)
@@ -52,11 +53,11 @@ def load_jobs(session: Session) -> dict[int, PlcJob]:
         mappings = repository.mappings(plc.id)
         if not plc.enabled or not mappings:
             continue
-        endpoint = Endpoint(str(plc.ip_address), plc.port, plc.rack, plc.slot)
-        tags = tuple((m.field, Tag(Address(m.db_number, m.byte_offset, m.data_type, m.bit_offset), m.scale))
+        target = endpoint(plc)
+        tags = tuple((m.field, Tag(address_for(plc, m.db_number, m.byte_offset, m.data_type, m.bit_offset), m.scale))
                      for m in mappings)
-        key = hashlib.sha256(repr((endpoint, sorted(tags, key=lambda t: t[0]))).encode()).hexdigest()
-        jobs[plc.id] = PlcJob(plc.id, plc.name, endpoint, tags, RecordingRules(
+        key = hashlib.sha256(repr((target, sorted(tags, key=lambda t: t[0]))).encode()).hexdigest()
+        jobs[plc.id] = PlcJob(plc.id, plc.name, target, tags, RecordingRules(
             key, plc.ideal_cycle_sec, plc.breakdown_reason_source == "plc",
             plc.reject_reason_source == "plc", plc.stop_after_sec))
     return jobs
@@ -65,13 +66,17 @@ def load_jobs(session: Session) -> dict[int, PlcJob]:
 def load_extras(session: Session) -> dict[int, dict[str, Tag]]:
     """Extra addresses shown on the screens, for each PLC."""
     extras: dict[int, dict[str, Tag]] = {}
+    plcs = {plc.id: plc for plc in PlcRepository(session).all()}
     for screen_plc, layout in DisplayRepository(session).layouts_in_use():
         for component in layout.get("components", []):
             props = component["props"]
             plc_id = props.get("machine") or screen_plc
-            if component["type"] != "tag" or not props.get("address") or plc_id is None:
+            if component["type"] != "tag" or not props.get("address") or plc_id not in plcs:
                 continue
-            address = Address.parse(props["address"], props["data_type"])
+            try:
+                address = parse_for(plcs[plc_id], props["address"], props["data_type"])
+            except ValueError:
+                continue  # a design copied from a machine with the other type of connection
             extras.setdefault(plc_id, {})[f"{address}|{address.data_type}"] = Tag(address)
     return extras
 

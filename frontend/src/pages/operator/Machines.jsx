@@ -28,6 +28,7 @@ export default function Machines() {
               <strong>{m.name}</strong>
               <span className={`state ${m.state}`}>{STATES[m.state].icon} {STATES[m.state].label}</span>
             </span>
+            {m.calls > 0 && <span className="bad">{m.calls} open call{m.calls > 1 ? 's' : ''} for help</span>}
             {m.part && <span>Running part: {m.part}</span>}
             <span className={m.missing_reasons ? 'bad' : 'muted'}>
               {m.missing_reasons ? `${m.missing_reasons} stop${m.missing_reasons > 1 ? 's' : ''} without a reason` : 'All stops have a reason'}

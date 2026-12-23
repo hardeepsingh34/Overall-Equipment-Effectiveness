@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .andon import CallOut
 from .oee import ShiftOut
 
 ShiftChoice = Literal["current", "previous"]
@@ -14,6 +15,7 @@ class OperatorMachine(BaseModel):
     state: str
     missing_reasons: int
     part: str | None
+    calls: int  # open calls for help
 
 
 class ReasonChoice(BaseModel):
@@ -56,6 +58,7 @@ class OperatorShift(BaseModel):
     rejects_by_operator: bool = False
     reject_reasons: list[ReasonChoice] = []
     reject_entries: list[RejectEntry] = []
+    calls: list[CallOut] = []
     parts: list[PartChoice] = []
     part_id: int | None = None  # running now
     part: str | None = None

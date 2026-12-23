@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { getDisplay } from '../api/displays.js'
+import AndonBar, { callsFor } from '../components/display/AndonBar.jsx'
 import Screen from '../components/display/Screen.jsx'
 import { useLiveSocket } from '../hooks/useLiveSocket.js'
 import '../styles/display.css'
@@ -42,9 +43,12 @@ export default function Display() {
   if (!display || !data) {
     return <div className="led-page"><div className="led-wait">{error || 'Connecting to the OEE server…'}</div></div>
   }
+  const calls = callsFor(data, display.plc_id)
+  const bar = calls.length ? Math.round(height * 0.15) : 0 // the design gets a little smaller, so nothing is covered
   return (
     <div className="led-page">
-      <Screen layout={display.layout} plcId={display.plc_id} live={data} width={width} height={height} />
+      <Screen layout={display.layout} plcId={display.plc_id} live={data} width={width} height={height - bar} />
+      {bar > 0 && <AndonBar calls={calls} now={data.time} width={width} height={bar} />}
       {(stale || !data.collector_running) && (
         <div className="led-alert" role="alert">
           {stale ? 'Connection lost. These figures are out of date.' : 'Not recording. The figures are out of date.'}

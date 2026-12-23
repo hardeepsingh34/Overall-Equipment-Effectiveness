@@ -32,6 +32,7 @@ export default function MachineCard({ machine: m, now }) {
       {(m.part || m.target != null) && (
         <p>{m.part && `Running part: ${m.part}. `}{m.target != null && `Target: ${count(m.target)} good parts, ${count(Math.abs(m.ahead))} ${m.ahead < 0 ? 'behind' : 'ahead'} now.`}</p>
       )}
+      {m.calls?.length > 0 && <p className="bad">Needs attention: {m.calls.map((c) => c.text + (c.answered_by ? ` (${c.answered_by} is coming)` : '')).join(', ')}</p>}
       {m.error && <p className="bad">{m.error}</p>}
       <dl className="figures">
         <div className="main"><dt>OEE</dt><dd>{percent(m.oee)}</dd></div>

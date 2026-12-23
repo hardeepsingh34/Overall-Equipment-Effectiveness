@@ -70,9 +70,9 @@ function Setup({ plc, mapping, onSaved }) {
       <section className="card">
         <h1>{plc.name}</h1>
         <PlcForm plc={plc} submitLabel="Save details"
-          onSubmit={async (data) => { onSaved(await updatePlc(plc.id, data)); return 'Details saved.' }} />
+          onSubmit={async (data) => { await onSaved(await updatePlc(plc.id, data)); return 'Details saved.' }} />
       </section>
-      <AutoPickup plcId={plc.id} onRows={fill} onTags={setTags} onView={setViewing} />
+      {plc.protocol === 's7' && <AutoPickup plcId={plc.id} onRows={fill} onTags={setTags} onView={setViewing} />}
       {viewing !== null && (
         <BlockViewer key={viewing} plcId={plc.id} db={viewing} fields={fields} onUse={use} onClose={() => setViewing(null)} />
       )}
@@ -83,6 +83,10 @@ function Setup({ plc, mapping, onSaved }) {
           <label className="check"><input type="checkbox" checked={live} onChange={(e) => { setLive(e.target.checked); setValues({}) }} /> Show live values</label>
         </div>
         <p className="muted">Correct any address here. Only the total count is needed. Without a status code or running signal, the line counts as stopped when no parts arrive for a while. Leave unused fields empty.</p>
+        {plc.protocol === 'modbus' && (
+          <p className="muted">Write a holding register as HR0 or 40001 (both are the first one), an input register as IR0 or 30001,
+            a coil as CO0 or 00001, a discrete input as DI0 or 10001, and one bit of a register as HR5.3. Use DINT for a count in two registers.</p>
+        )}
         {message && <Notice kind="success">{message}</Notice>}
         {liveError && <Notice kind="error">{liveError}</Notice>}
         <MappingTable fields={fields} rows={rows} values={values}
@@ -118,7 +122,13 @@ export default function PlcSetup() {
       ([plc, mapping]) => setData({ plc, mapping }), (e) => setError(e.message))
   }, [id])
 
+  const update = async (plc) => {
+    // The fields allow other data types when the type of connection changes.
+    const mapping = plc.protocol === data.plc.protocol ? data.mapping : await getMapping(id)
+    setData({ plc, mapping })
+  }
+
   if (error) return <><Notice kind="error">{error}</Notice><Link to="/admin/plcs">All PLCs</Link></>
   if (!data) return null
-  return <Setup key={data.plc.id} plc={data.plc} mapping={data.mapping} onSaved={(plc) => setData((d) => ({ ...d, plc }))} />
+  return <Setup key={data.plc.id + data.plc.protocol} plc={data.plc} mapping={data.mapping} onSaved={update} />
 }

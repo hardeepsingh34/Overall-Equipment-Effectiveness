@@ -61,6 +61,10 @@ def to_excel(report: Report, stops: list[StopRow]) -> bytes:
            [[w.name, w.seconds / 60, w.seconds / planned] for w in report.waterfall])
     _sheet(book, "Reject reasons", [("Machine", None), ("Reason", None), ("Parts", COUNT)],
            [[r.machine, r.reason, r.quantity] for r in report.reject_reasons])
+    _sheet(book, "Andon calls", [("Machine", None), ("Call", None), ("Calls", COUNT),
+                                 ("Average answer (min)", MINUTES), ("Average solution (min)", MINUTES)],
+           [[c.machine, c.kind, c.count, *(None if x is None else x / 60 for x in (c.answer_sec, c.solve_sec))]
+            for c in report.calls])
     # Excel has no time zones, so these are clock times in the plant.
     _sheet(book, "Stops", [("Machine", None), ("Start", MOMENT), ("End", MOMENT), ("Minutes", MINUTES),
                            ("Type", None), ("Category", None), ("Reason", None)],

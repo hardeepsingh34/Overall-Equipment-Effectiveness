@@ -1,19 +1,20 @@
 """Reports over finished shifts. Totals add up times and parts, never averages of percentages."""
 
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, time, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.models import ShiftSummary
+from app.repositories.andon_repository import AndonRepository
 from app.repositories.report_repository import ReportRepository, Window
-from app.schemas.report import (DayTotals, LossRow, MachineTotals, RejectReasonRow, Report, ShiftRow,
+from app.schemas.report import (CallRow, DayTotals, LossRow, MachineTotals, RejectReasonRow, Report, ShiftRow,
                                 StopRow, Totals, WaterfallStep)
 
 from .losses import NO_REASON, category_name, waterfall
 from .oee_calculation import Figures
-from .shift_calendar import run_of
+from .shift_calendar import local, run_of
 
 MAX_DAYS = 366
 MAX_STOPS = 50_000
@@ -39,6 +40,7 @@ def add_up(shifts: Iterable[tuple[ShiftSummary, int | None]]) -> dict:
 
 class ReportService:
     def __init__(self, session: Session):
+        self.session = session
         self.repository = ReportRepository(session)
 
     def _load(self, first: date, last: date, plc_id: int | None):
@@ -80,7 +82,12 @@ class ReportService:
                       for plc, name in names.items()],
             shifts=[ShiftRow(date=summary.shift_date, shift=shift.name, machine=name, **add_up([(summary, target)]))
                     for summary, shift, name, target in rows],
-            reject_reasons=rejects)
+            reject_reasons=rejects, calls=self._calls(first, last, plc_id))
+
+    def _calls(self, first: date, last: date, plc_id: int | None) -> list[CallRow]:
+        start, end = local(first, time(0)), local(last + timedelta(days=1), time(0))
+        return [CallRow(machine=name, kind=kind.capitalize(), count=count, answer_sec=answer, solve_sec=solve)
+                for name, kind, count, answer, solve in AndonRepository(self.session).totals(start, end, plc_id)]
 
     def stops(self, first: date, last: date, plc_id: int | None = None) -> list[StopRow]:
         _, working, _, names = self._load(first, last, plc_id)

@@ -17,6 +17,7 @@ ReasonText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=
 
 class OeeSettings(BaseModel):
     shutdown_reduces_oee: bool
+    andon_after_min: int = Field(5, ge=0, le=480)  # a stop this long raises an alert; 0 for never
 
 
 class BreakIn(BaseModel):

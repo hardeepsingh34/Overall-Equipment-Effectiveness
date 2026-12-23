@@ -23,6 +23,8 @@ class Endpoint:
     port: int = 102
     rack: int = 0
     slot: int = 1
+    protocol: str = "s7"
+    unit_id: int = 1  # only for Modbus
 
 
 class PlcReader:
@@ -77,7 +79,7 @@ def _explain(message: str, db_number: int) -> str:
 
 
 @contextmanager
-def connect(endpoint: Endpoint) -> Iterator[PlcReader]:
+def connect_s7(endpoint: Endpoint) -> Iterator[PlcReader]:
     client = Client()
     try:
         client.connect(endpoint.ip, endpoint.rack, endpoint.slot, endpoint.port)

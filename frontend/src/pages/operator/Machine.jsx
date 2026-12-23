@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { getMachineShift } from '../../api/operator.js'
 import Notice from '../../components/common/Notice.jsx'
+import AndonPanel from '../../components/operator/AndonPanel.jsx'
 import BreakdownItem from '../../components/operator/BreakdownItem.jsx'
 import PartPicker from '../../components/operator/PartPicker.jsx'
 import RejectForm from '../../components/operator/RejectForm.jsx'
@@ -36,6 +37,7 @@ export default function Machine() {
         </div>
       </div>
       {error && <Notice kind="error">{error}</Notice>}
+      {data && choice === 'current' && <AndonPanel data={data} onChanged={() => load()} />}
       {data && choice === 'current' && <PartPicker data={data} onChanged={() => load()} />}
       {data && !data.shift && <Notice>{choice === 'current' ? 'No shift is on now.' : 'There is no earlier shift.'}</Notice>}
       {data?.shift && (

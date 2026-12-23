@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.plc.address import Address
+from app.plc.protocols import parse_any
 
 Ratio = Literal["oee", "availability", "performance", "quality"]
 Figure = Literal["oee", "availability", "performance", "quality", "total", "good", "rejected",
@@ -89,7 +89,7 @@ class LayoutComponent(Strict):
             raise ValueError("Choose which reasons to show.")
         if self.type == "tag" and p.address:
             # Saved in one spelling, because the live values are looked up by it.
-            p.address = str(Address.parse(p.address, p.data_type or ""))
+            p.address = str(parse_any(p.address, p.data_type or ""))
         return self
 
 

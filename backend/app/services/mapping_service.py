@@ -8,12 +8,13 @@ from app.core.errors import AppError
 from app.models import TagMapping
 from app.plc import oee_db
 from app.plc.address import Address
-from app.plc.client import AddressError, PlcReader, connect
+from app.plc.client import AddressError, PlcReader
 from app.plc.fields import FIELDS, check_fields
+from app.plc.protocols import address_for, connect, parse_for
 from app.plc.tia_import import read_block, suggest
 from app.repositories.plc_repository import PlcRepository
 from app.schemas.plc import (AddressValue, BlockCell, BlockFound, BlockView, FieldOut, ImportResult, MappingOut,
-                             MappingRow, RowValue)
+                             MappingRow, PlcIn, PlcOut, RowValue)
 
 from .plc_service import PlcService, endpoint
 
@@ -21,13 +22,13 @@ MAX_SEARCH = 2000
 VIEW_BYTES = 200
 
 
-def parse_row(row: MappingRow) -> Address:
+def parse_row(plc, row: MappingRow) -> Address:
     field = FIELDS.get(row.field)
     if field is None:
         raise ValueError(f"Unknown field '{row.field}'.")
     if row.data_type not in field.types:
         raise ValueError(f"{field.label} cannot be a {row.data_type}.")
-    return Address.parse(row.address, row.data_type)
+    return parse_for(plc, row.address, row.data_type)
 
 
 def to_rows(addresses: dict[str, Address]) -> list[MappingRow]:
@@ -45,27 +46,34 @@ class MappingService:
         self.session = session
         self.repository = PlcRepository(session)
 
-    def _endpoint(self, plc_id: int):
-        target = endpoint(PlcService(self.session).get(plc_id))
-        self.session.rollback()  # do not hold a database connection while waiting for the PLC
-        return target
+    def _plc(self, plc_id: int, siemens: bool = False) -> PlcIn:
+        """The PLC's details, without holding a database connection while waiting for it."""
+        plc = PlcIn.model_validate(PlcOut.model_validate(PlcService(self.session).get(plc_id)).model_dump())
+        self.session.rollback()
+        if siemens and plc.protocol != "s7":
+            raise AppError("Only a Siemens PLC has data blocks.")
+        return plc
 
     def get(self, plc_id: int) -> MappingOut:
-        PlcService(self.session).get(plc_id)
+        plc = PlcService(self.session).get(plc_id)
         rows = [MappingRow(field=m.field, data_type=m.data_type, scale=m.scale,
-                           address=str(Address(m.db_number, m.byte_offset, m.data_type, m.bit_offset)))
+                           address=str(address_for(plc, m.db_number, m.byte_offset, m.data_type, m.bit_offset)))
                 for m in self.repository.mappings(plc_id)]
-        return MappingOut(fields=[FieldOut.model_validate(f) for f in FIELDS.values()], rows=rows)
+        fields = [FieldOut.model_validate(f) for f in FIELDS.values()]
+        if plc.protocol == "modbus":
+            for field in fields:
+                field.types = [t for t in field.types if t != "BYTE"]
+        return MappingOut(fields=fields, rows=rows)
 
     def save(self, plc_id: int, rows: list[MappingRow]) -> None:
-        PlcService(self.session).get(plc_id)
+        plc = PlcService(self.session).get(plc_id)
         names = [r.field for r in rows]
         if len(set(names)) != len(names):
             raise AppError("Each field can only be used once.")
         mappings = []
         for row in rows:
             try:
-                a = parse_row(row)
+                a = parse_row(plc, row)
             except ValueError as err:
                 label = FIELDS[row.field].label if row.field in FIELDS else row.field
                 raise AppError(f"{label}: {err}") from None
@@ -81,16 +89,18 @@ class MappingService:
 
     def read(self, plc_id: int, rows: list[MappingRow]) -> list[RowValue]:
         """Current value of each row. A wrong address only affects its own row."""
-        with connect(self._endpoint(plc_id)) as reader:
-            return [self._read_row(reader, row) for row in rows]
+        plc = self._plc(plc_id)
+        with connect(endpoint(plc)) as reader:
+            return [self._read_row(plc, reader, row) for row in rows]
 
     def read_address(self, plc_id: int, text: str, data_type: str) -> AddressValue:
         """Current value of any address, for components on the LED screens."""
+        plc = self._plc(plc_id)
         try:
-            address = Address.parse(text, data_type)
+            address = parse_for(plc, text, data_type)
         except ValueError as err:
             return AddressValue(error=str(err))
-        with connect(self._endpoint(plc_id)) as reader:
+        with connect(endpoint(plc)) as reader:
             try:
                 value = address.decode(reader.read(address.db_number, address.byte_offset, address.size))
             except AddressError as err:
@@ -100,9 +110,9 @@ class MappingService:
         return AddressValue(value=value)
 
     @staticmethod
-    def _read_row(reader: PlcReader, row: MappingRow) -> RowValue:
+    def _read_row(plc, reader: PlcReader, row: MappingRow) -> RowValue:
         try:
-            address = parse_row(row)
+            address = parse_row(plc, row)
             value = address.decode(reader.read(address.db_number, address.byte_offset, address.size))
         except (ValueError, AddressError) as err:
             return RowValue(field=row.field, error=str(err))
@@ -117,7 +127,7 @@ class MappingService:
         if last < first or last - first >= MAX_SEARCH:
             raise AppError(f"Search up to {MAX_SEARCH} block numbers at a time.")
         found = []
-        with connect(self._endpoint(plc_id)) as reader:
+        with connect(endpoint(self._plc(plc_id, siemens=True))) as reader:
             for number in range(first, last + 1):
                 if reader.readable(number):
                     size = reader.block_size(number)
@@ -135,7 +145,7 @@ class MappingService:
             return False
 
     def import_source(self, plc_id: int, db_number: int, source: str) -> ImportResult:
-        PlcService(self.session).get(plc_id)
+        self._plc(plc_id, siemens=True)
         try:
             tags = read_block(source, db_number)
         except ValueError as err:
@@ -148,7 +158,7 @@ class MappingService:
     def view_block(self, plc_id: int, db_number: int, start: int) -> BlockView:
         """Raw contents of part of a block, read as each common type."""
         start -= start % 2
-        with connect(self._endpoint(plc_id)) as reader:
+        with connect(endpoint(self._plc(plc_id, siemens=True))) as reader:
             if not reader.readable(db_number):
                 raise AppError(f"DB{db_number} cannot be read. It does not exist, or has optimized "
                                "block access switched on.")

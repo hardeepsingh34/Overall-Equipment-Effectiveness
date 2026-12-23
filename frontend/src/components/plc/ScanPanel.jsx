@@ -6,6 +6,7 @@ import Notice from '../common/Notice.jsx'
 
 export default function ScanPanel({ onChoose }) {
   const [network, setNetwork] = useState('')
+  const [protocol, setProtocol] = useState('s7')
   const [found, setFound] = useState(null)
   const { run, busy, error } = useAction()
 
@@ -16,7 +17,7 @@ export default function ScanPanel({ onChoose }) {
   const submit = async (event) => {
     event.preventDefault()
     setFound(null)
-    const result = await run(() => scanNetwork(network, 102))
+    const result = await run(() => scanNetwork(network, protocol))
     if (result) setFound(result)
   }
 
@@ -26,6 +27,12 @@ export default function ScanPanel({ onChoose }) {
       <form className="row" onSubmit={submit}>
         <Field label="Network" value={network} onChange={(e) => setNetwork(e.target.value)}
           placeholder="192.168.0.0/24" />
+        <Field label="Look for">
+          <select value={protocol} onChange={(e) => { setProtocol(e.target.value); setFound(null) }}>
+            <option value="s7">Siemens PLCs</option>
+            <option value="modbus">Modbus TCP devices</option>
+          </select>
+        </Field>
         <button className="primary" disabled={busy}>{busy ? 'Scanning…' : 'Scan'}</button>
       </form>
       <p className="muted">
@@ -43,10 +50,10 @@ export default function ScanPanel({ onChoose }) {
               {found.map((f) => (
                 <tr key={f.ip}>
                   <td>{f.ip}</td>
-                  <td>{f.is_plc ? f.model || 'PLC, model not given' : 'Port is open, but it did not answer like a PLC'}</td>
+                  <td>{f.is_plc ? f.model || (protocol === 'modbus' ? 'Modbus device' : 'PLC, model not given') : 'Port is open, but it did not answer as expected'}</td>
                   <td className="end">
                     {f.added_as ? `Added as ${f.added_as}`
-                      : <button onClick={() => onChoose(f.ip)}>Add</button>}
+                      : <button onClick={() => onChoose(f.ip, protocol)}>Add</button>}
                   </td>
                 </tr>
               ))}

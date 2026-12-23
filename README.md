@@ -50,6 +50,23 @@ The simulated PLCs are at 127.0.0.1 to 127.0.0.4, each with the OEE data in DB10
 3. Fill in the addresses with **Search the PLC**, **Import from TIA Portal**, or by hand.
 4. Check the live values against the machine, then press **Save addresses**.
 
+### Machines with Modbus TCP
+
+For an HMI, another make of PLC, or a gateway, choose **Modbus TCP** as the connection, set the unit ID and
+type the addresses from the device's register list:
+
+| Kind | Write | Or, counted from 1 |
+|---|---|---|
+| Holding register | `HR0` | `40001` |
+| Input register | `IR0` | `30001` |
+| Coil | `CO0` | `00001` |
+| Discrete input | `DI0` | `10001` |
+| One bit of a register | `HR5.3` | `40006.3` |
+
+A 32-bit count uses two registers: choose DINT and give the first one. If it shows a far too large number, change the
+order of 32-bit values under **Connection details**. The app only reads. The simulated machines also answer over
+Modbus on port 502: total count `HR0` and reject count `HR2` (DINT), status `HR4`, breakdown reason `HR5`.
+
 ## Connect the LED screens
 
 1. In `backend/.env`, change `OEE_HOST=127.0.0.1` to `OEE_HOST=0.0.0.0`, then restart the app.
@@ -89,6 +106,14 @@ The stop is counted from the last part. When an operator gives it a Machine reas
 Add operators on the **Users** page. They log in on a phone or PC, choose a machine, and pick the
 reason for each breakdown, stop, or idle time over a minute in this shift or the last one. They can enter rejects for machines whose
 reject reasons are set to come from the operator (PLC settings).
+
+## Andon: calls for help
+
+On the operator page, press **Maintenance**, **Material**, **Quality** or **Supervisor** to call for help. A flashing red
+bar appears on the machine's LED and on the combined screen. It turns yellow when somebody presses **I am coming**
+and goes away with **Solved**. A machine that is stopped or broken down for 5 minutes raises an alert by itself; change
+the time on the **Shifts** page. **Reports** shows how long calls took to be answered and solved. Nothing is sent to a
+machine, so a real light or buzzer needs separate hardware.
 
 ## Losses
 

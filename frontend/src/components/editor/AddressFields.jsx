@@ -27,7 +27,7 @@ export default function AddressFields({ props, plcId, onChange }) {
   const isBool = props.data_type === 'BOOL'
   return (
     <>
-      <Field label="DB address" hint={isBool ? 'For example DB20.DBX4.0' : 'For example DB20.DBD8 (REAL, DINT) or DB20.DBW8 (INT, WORD)'}>
+      <Field label="Address" hint={isBool ? 'For example DB20.DBX4.0, or CO5 for Modbus' : 'For example DB20.DBD8 (REAL, DINT), DB20.DBW8 (INT, WORD), or HR8 for Modbus'}>
         <Late name="address" maxLength={40} value={props.address} onApply={(v) => change({ address: v.trim().toUpperCase() })} />
       </Field>
       <Field label="Data type">

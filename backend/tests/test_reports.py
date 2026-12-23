@@ -97,7 +97,7 @@ def test_excel(plant, client, session):
     client.post("/api/auth/login", json={"username": "admin", "password": "a password"})
     book = load_workbook(BytesIO(client.get(url).content))
     assert book.sheetnames == ["Machines", "Days", "Shifts", "Losses", "Waterfall", "Reject reasons",
-                               "Stops"]
+                               "Andon calls", "Stops"]
     first = book["Machines"]["A2"]
     assert (first.value, first.data_type) == ("=1+1", "s")  # text, not a formula
     assert book["Machines"]["A4"].value == "All machines"

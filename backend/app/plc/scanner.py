@@ -7,7 +7,8 @@ from dataclasses import dataclass
 
 from app.core.errors import PlcError
 
-from .client import Endpoint, connect
+from .client import Endpoint
+from .protocols import connect
 
 MAX_ADDRESSES = 1024
 CONNECT_TIMEOUT = 0.7
@@ -57,18 +58,18 @@ def _port_open(ip: str, port: int) -> bool:
         return False
 
 
-def _identify(ip: str, port: int) -> Found:
+def _identify(ip: str, port: int, protocol: str) -> Found:
     try:
-        with connect(Endpoint(ip, port)) as reader:
+        with connect(Endpoint(ip, port, protocol=protocol)) as reader:
             return Found(ip, True, reader.model())
     except PlcError:
         return Found(ip, False)
 
 
-def scan(network: ipaddress.IPv4Network, port: int = 102) -> list[Found]:
+def scan(network: ipaddress.IPv4Network, port: int = 102, protocol: str = "s7") -> list[Found]:
     addresses = [str(ip) for ip in network.hosts()]
     with ThreadPoolExecutor(64) as pool:
         answers = pool.map(lambda ip: _port_open(ip, port), addresses)
         open_ips = [ip for ip, is_open in zip(addresses, answers) if is_open]
     with ThreadPoolExecutor(8) as pool:
-        return list(pool.map(lambda ip: _identify(ip, port), open_ips))
+        return list(pool.map(lambda ip: _identify(ip, port, protocol), open_ips))

@@ -8,6 +8,7 @@ import time
 from app.plc.oee_db import Status
 
 from .machine import SimulatedMachine
+from .modbus import SimulatedModbus
 from .plc import DB_NUMBER, SimulatedPlc
 
 
@@ -25,6 +26,7 @@ def machines(seed=None) -> list[SimulatedMachine]:
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m simulator")
     parser.add_argument("--port", type=int, default=102, help="S7 port (default 102)")
+    parser.add_argument("--modbus-port", type=int, default=502, help="Modbus port (default 502, 0 for none)")
     parser.add_argument("--speed", type=float, default=1, help="time multiplier, e.g. 10")
     parser.add_argument("--seed", type=int, help="repeat the same run each time")
     args = parser.parse_args()
@@ -37,6 +39,15 @@ def main() -> int:
             plc.start()
             started.append(plc)
             print(f"{plc.machine.name}: {plc.ip} port {plc.port}, DB{DB_NUMBER}")
+        if args.modbus_port:
+            try:
+                for plc in plcs:
+                    server = SimulatedModbus(plc.machine, plc.ip, args.modbus_port)
+                    server.start()
+                    started.append(server)
+                print(f"The same machines also answer over Modbus TCP on port {args.modbus_port}.")
+            except OSError as err:
+                print(f"No Modbus, because port {args.modbus_port} cannot be used: {err}")
         print("Press Ctrl+C to stop.")
         last, seen = time.monotonic(), {}
         while True:

@@ -31,7 +31,7 @@ def networks():
 
 @router.post("/scan", response_model=list[ScanResult])
 def scan(body: ScanRequest, session: SessionDep):
-    return PlcService(session).scan(body.network, body.port)
+    return PlcService(session).scan(body.network, body.port, body.protocol)
 
 
 @router.post("/test", response_model=ConnectionResult)

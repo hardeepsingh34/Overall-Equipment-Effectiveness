@@ -74,9 +74,9 @@ def test_reasons(admin, session):
 
 
 def test_calculation_setting_and_live_page(admin, client):
-    assert admin.get("/api/settings/oee").json() == {"shutdown_reduces_oee": True}
-    assert admin.put("/api/settings/oee", json={"shutdown_reduces_oee": False}).status_code == 204
-    assert admin.get("/api/settings/oee").json() == {"shutdown_reduces_oee": False}
+    assert admin.get("/api/settings/oee").json() == {"shutdown_reduces_oee": True, "andon_after_min": 5}
+    assert admin.put("/api/settings/oee", json={"shutdown_reduces_oee": False, "andon_after_min": 0}).status_code == 204
+    assert admin.get("/api/settings/oee").json() == {"shutdown_reduces_oee": False, "andon_after_min": 0}
     live = admin.get("/api/oee/live").json()
     assert live["machines"] == [] and live["shift"] is None
     client.cookies.clear()

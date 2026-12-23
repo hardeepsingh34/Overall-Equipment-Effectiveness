@@ -65,6 +65,14 @@ class StopRow(BaseModel):
     reason: str
 
 
+class CallRow(BaseModel):
+    machine: str
+    kind: str
+    count: int
+    answer_sec: float | None  # average time until somebody answered
+    solve_sec: float | None  # average time until it was solved
+
+
 class Report(BaseModel):
     first: date
     last: date
@@ -75,3 +83,4 @@ class Report(BaseModel):
     losses: list[LossRow]  # idle, stopped and breakdown time, longest first
     waterfall: list[WaterfallStep]
     reject_reasons: list[RejectReasonRow]
+    calls: list[CallRow]
