@@ -1,6 +1,6 @@
 """Reports over finished shifts. Totals add up times and parts, never averages of percentages."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date, time, timedelta
 
 from sqlalchemy.orm import Session
@@ -9,11 +9,12 @@ from app.core.errors import AppError
 from app.models import ShiftSummary
 from app.repositories.andon_repository import AndonRepository
 from app.repositories.report_repository import ReportRepository, Window
-from app.schemas.report import (CallRow, DayTotals, LossRow, MachineTotals, RejectReasonRow, Report, ShiftRow,
+from app.schemas.report import (CallRow, DayTotals, HourRow, LossRow, MachineTotals, RejectReasonRow, Report, ShiftRow,
                                 StopRow, Totals, WaterfallStep)
 
 from .losses import NO_REASON, category_name, waterfall
 from .oee_calculation import Figures
+from .oee_service import OeeService
 from .shift_calendar import local, run_of
 
 MAX_DAYS = 366
@@ -34,8 +35,16 @@ def add_up(shifts: Iterable[tuple[ShiftSummary, int | None]]) -> dict:
             result.ideal_sec = None  # the ideal cycle time was unknown, so Performance is too
         elif result.ideal_sec is not None:
             result.ideal_sec += s.ideal_sec
-    return {"target": target or None, "attainment": made / target if target else None,
-            **{name: getattr(result, name) for name in Totals.model_fields if name not in ("target", "attainment")}}
+    return {"target": target or None, "target_good": made if target else None, "attainment": made / target if target else None,
+            **{name: getattr(result, name) for name in Totals.model_fields if name not in ("target", "target_good", "attainment")}}
+
+
+def by_period(planned: list[tuple[ShiftSummary, int | None]], start_of: Callable[[date], date]) -> list[DayTotals]:
+    """Totals for each day, week or month, given the first day of the one a date is in."""
+    groups: dict[date, list] = {}
+    for row in planned:
+        groups.setdefault(start_of(row[0].shift_date), []).append(row)
+    return [DayTotals(date=start, **add_up(groups[start])) for start in sorted(groups)]
 
 
 class ReportService:
@@ -75,14 +84,22 @@ class ReportService:
         return Report(
             first=first, last=last, totals=totals, losses=losses,
             waterfall=[WaterfallStep(name=name, seconds=seconds, is_total=total) for name, seconds, total in steps],
-            days=[DayTotals(date=day, **add_up(p for p in planned if p[0].shift_date == day))
-                  for day in sorted({s.shift_date for s in summaries})],
+            days=by_period(planned, lambda day: day),
+            weeks=by_period(planned, lambda day: day - timedelta(days=day.weekday())),
+            months=by_period(planned, lambda day: day.replace(day=1)),
+            hours=self._hours(rows) if first == last else [],
             machines=[MachineTotals(machine_id=plc, machine=name,
                                     **add_up(p for p in planned if p[0].plc_id == plc))
                       for plc, name in names.items()],
             shifts=[ShiftRow(date=summary.shift_date, shift=shift.name, machine=name, **add_up([(summary, target)]))
                     for summary, shift, name, target in rows],
             reject_reasons=rejects, calls=self._calls(first, last, plc_id))
+
+    def _hours(self, rows) -> list[HourRow]:
+        service = OeeService(self.session)
+        return [HourRow(shift=shift.name, machine=name, **hour.model_dump())
+                for summary, shift, name, target in rows
+                for hour in service.hours(summary.plc_id, run_of(shift, summary.shift_date), target)]
 
     def _calls(self, first: date, last: date, plc_id: int | None) -> list[CallRow]:
         start, end = local(first, time(0)), local(last + timedelta(days=1), time(0))

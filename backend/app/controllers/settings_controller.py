@@ -1,9 +1,11 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends
 
+from app.schemas.mail import MailIn, MailOut
 from app.schemas.settings import (OeeSettings, ReasonIn, ReasonOut, ReasonUpdate, ScheduleIn,
                                   SchedulesOut)
+from app.services.mail_service import MailService
 from app.services.settings_service import SettingsService
 
 from .dependencies import SessionDep, require_admin
@@ -19,6 +21,22 @@ def get_oee(session: SessionDep):
 @router.put("/oee", status_code=204)
 def save_oee(body: OeeSettings, session: SessionDep):
     SettingsService(session).save_oee_settings(body)
+
+
+@router.get("/mail", response_model=MailOut)
+def get_mail(session: SessionDep):
+    return MailService(session).settings()
+
+
+@router.put("/mail", status_code=204)
+def save_mail(body: MailIn, session: SessionDep):
+    MailService(session).save(body, datetime.now(UTC))
+
+
+@router.post("/mail/send", status_code=204)
+def send_mail(session: SessionDep):
+    """Send yesterday's report now, to check that it arrives."""
+    MailService(session).send(date.today() - timedelta(days=1), datetime.now(UTC))
 
 
 @router.get("/shifts", response_model=SchedulesOut)

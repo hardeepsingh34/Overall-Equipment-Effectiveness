@@ -17,6 +17,7 @@ from app.controllers import (auth_controller, display_controller, image_controll
 from app.core.config import FRONTEND_DIST
 from app.core.errors import AppError
 from app.websocket import live
+from app.workers import mailer
 
 log = logging.getLogger(__name__)
 # Some Windows PCs register .js as text/plain, which browsers refuse to run.
@@ -48,11 +49,12 @@ def database_error(_: Request, err: OperationalError):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.broadcaster = live.Broadcaster()
-    task = asyncio.create_task(app.state.broadcaster.run())
+    tasks = [asyncio.create_task(work) for work in (app.state.broadcaster.run(), mailer.run())]
     yield
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        await task
+    for task in tasks:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 def create_app() -> FastAPI:

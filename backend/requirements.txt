@@ -8,3 +8,4 @@ PyJWT>=2.15
 pwdlib[argon2]>=0.4
 python-snap7>=3.8,<4
 openpyxl>=3.1
+reportlab>=5.2,<6

@@ -4,6 +4,7 @@ import Notice from './components/common/Notice.jsx'
 import StaffLayout from './components/layout/StaffLayout.jsx'
 import Account from './pages/admin/Account.jsx'
 import Live from './pages/admin/Live.jsx'
+import Meeting from './pages/admin/Meeting.jsx'
 import Plan from './pages/admin/Plan.jsx'
 import Plcs from './pages/admin/Plcs.jsx'
 import PlcSetup from './pages/admin/PlcSetup.jsx'
@@ -21,7 +22,7 @@ const Display = lazy(() => import('./pages/Display.jsx'))
 const ScreenEditor = lazy(() => import('./pages/admin/ScreenEditor.jsx'))
 
 const ADMIN_LINKS = [
-  ['/admin', 'Live'], ['/admin/plan', 'Plan'], ['/admin/reports', 'Reports'], ['/admin/plcs', 'PLCs'], ['/admin/shifts', 'Shifts'], ['/admin/reasons', 'Reasons'],
+  ['/admin', 'Live'], ['/admin/plan', 'Plan'], ['/admin/reports', 'Reports'], ['/admin/meeting', 'Meeting'], ['/admin/plcs', 'PLCs'], ['/admin/shifts', 'Shifts'], ['/admin/reasons', 'Reasons'],
   ['/admin/screens', 'Screens'], ['/admin/users', 'Users'], ['/admin/system', 'System'], ['/admin/account', 'Account'],
 ]
 const OPERATOR_LINKS = [['/operator', 'Machines'], ['/operator/account', 'Account']]
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="plcs/:id" element={<PlcSetup />} />
           <Route path="shifts" element={<Shifts />} />
           <Route path="reports" element={<Reports />} />
+          <Route path="meeting" element={<Meeting />} />
           <Route path="reasons" element={<Reasons />} />
           <Route path="screens" element={<Screens />} />
           <Route path="screens/:slug" element={<ScreenEditor />} />

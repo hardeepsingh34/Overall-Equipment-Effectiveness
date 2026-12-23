@@ -51,6 +51,13 @@ def to_excel(report: Report, stops: list[StopRow]) -> bytes:
            [[m.machine, *_figures(m)] for m in report.machines]
            + ([["All machines", *_figures(report.totals)]] if len(report.machines) > 1 else []))
     _sheet(book, "Days", [("Date", DAY), *_FIGURES], [[d.date, *_figures(d)] for d in report.days])
+    for title, periods in (("Weeks", report.weeks), ("Months", report.months)):
+        if len(periods) > 1:
+            _sheet(book, title, [("Starting", DAY), *_FIGURES], [[d.date, *_figures(d)] for d in periods])
+    if report.hours:
+        _sheet(book, "Hours", [("Hour", MOMENT), ("Shift", None), ("Machine", None), ("Good parts", COUNT),
+                               ("Target", COUNT), ("Rejected", COUNT), ("OEE", PERCENT)],
+               [[h.start.replace(tzinfo=None), h.shift, h.machine, h.good, h.target, h.rejected, h.oee] for h in report.hours])
     _sheet(book, "Shifts", [("Date", DAY), ("Shift", None), ("Machine", None), *_FIGURES],
            [[s.date, s.shift, s.machine, *_figures(s)] for s in report.shifts])
     _sheet(book, "Losses", [("Machine", None), ("Category", None), ("Reason", None), ("Minutes", MINUTES),

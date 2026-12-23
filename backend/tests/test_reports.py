@@ -4,7 +4,7 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
-from app.models import (MachineStateLog, Plc, ReasonCode, RejectLog, Shift, ShiftBreak, ShiftSchedule,
+from app.models import (MachineStateLog, Plc, ProductionCount, ProductionPlan, ReasonCode, RejectLog, Shift, ShiftBreak, ShiftSchedule,
                         ShiftSummary)
 from app.services.auth_service import AuthService
 from app.services.report_service import ReportService
@@ -131,3 +131,40 @@ def test_losses_by_category_and_waterfall(plant, session):
     assert sum(w.seconds for w in r.waterfall if not w.is_total) / HOUR == pytest.approx(5.8 - 15)
     stops = ReportService(session).stops(MONDAY, MONDAY, a.id)
     assert ("idle", "Manpower", "No operator") in {(x.state, x.category, x.reason) for x in stops}
+
+
+def test_weeks_months_and_targets(plant, session):
+    a, _ = plant
+    session.add(ProductionPlan(plc_id=a.id, plan_date=MONDAY, shift_start=time(8), quantity=600))
+    session.commit()
+    r = ReportService(session).report(date(2026, 2, 1), date(2026, 3, 31))
+    assert [(w.date, w.total) for w in r.weeks] == [(MONDAY, 700)]
+    assert [(m.date, m.total) for m in r.months] == [(date(2026, 3, 1), 700)]
+    assert (r.totals.target, r.totals.target_good) == (600, 480)  # only the shift that had a plan
+    assert r.totals.attainment == pytest.approx(0.8) and r.hours == []
+
+
+def test_hours_of_one_day(plant, session):
+    a, _ = plant
+    session.add_all([
+        MachineStateLog(plc_id=a.id, state="running", started_at=local(MONDAY, time(8)), ended_at=local(MONDAY, time(11))),
+        ProductionCount(plc_id=a.id, minute=local(MONDAY, time(8, 30)), total=30, rejected=3, ideal_sec=1800),
+        ProductionPlan(plc_id=a.id, plan_date=MONDAY, shift_start=time(8), quantity=700)])
+    session.commit()
+    hours = ReportService(session).report(MONDAY, MONDAY, a.id).hours
+    assert len(hours) == 16 and {h.shift for h in hours} == {"Day", "Night"}
+    assert (hours[0].good, hours[0].rejected, hours[0].target) == (27, 3, 100)
+    assert hours[0].oee == pytest.approx(0.45)
+    assert hours[4].target == 0  # lunch
+
+
+def test_pdf(plant, client, session):
+    AuthService(session).create_admin("admin", "a password")
+    url = "/api/reports/pdf?first=2026-03-02&last=2026-03-03"
+    assert client.get(url).status_code == 401
+    client.post("/api/auth/login", json={"username": "admin", "password": "a password"})
+    plant[1].name = "<b>B & Ünïcode</i>"  # never read as markup
+    session.commit()
+    for period in (url, "/api/reports/pdf?first=2026-03-02&last=2026-03-02", "/api/reports/pdf?first=2025-01-01&last=2025-01-02"):
+        answer = client.get(period)
+        assert answer.headers["content-type"] == "application/pdf" and answer.content.startswith(b"%PDF")

@@ -138,8 +138,30 @@ Changing a reason's category also changes it in reports about the past.
 
 ## Reports
 
-**Reports** covers finished shifts, for up to a year at a time, and downloads as Excel. Percentages for a period
+**Reports** covers finished shifts, for up to a year at a time, and downloads as PDF or Excel. Trends can be
+shown by day, week or month, and a report of one day also lists every hour. Percentages for a period
 are worked out from its total times and parts. They are not averages of the daily percentages.
+
+## Review meetings
+
+**Meeting** has two views, with a **Full screen** button. **Tier 3: daily** shows the last day with production for each line,
+today's plan, and the trends of the last 14 days. **Tier 4: monthly** shows a month, its losses, and the last 12 months.
+
+## Daily email
+
+The app can email yesterday's production, with a PDF and an Excel file, every morning. This sends production figures
+outside this PC, so get the IT team's approval first. Ask them for the mail server, and add its details to `backend/.env`:
+
+    OEE_SMTP_HOST=mail.example.com
+    OEE_SMTP_PORT=587
+    OEE_SMTP_SECURITY=starttls
+    OEE_SMTP_USER=oee@example.com
+    OEE_SMTP_PASSWORD=...
+    OEE_SMTP_FROM=oee@example.com
+
+`OEE_SMTP_SECURITY` is `starttls`, `ssl` (usually port 465) or `none` (only without a user name). Restart the app, then on
+the **System** page enter who gets the email, press **Send yesterday's report now** to test it, and tick **Send every day**.
+If sending fails, the app tries again every 10 minutes, and the reason is shown there.
 
 ## Start with Windows
 

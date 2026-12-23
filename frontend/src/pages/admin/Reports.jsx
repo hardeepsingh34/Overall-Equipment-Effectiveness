@@ -1,42 +1,43 @@
 import { useEffect, useState } from 'react'
 import { listPlcs } from '../../api/plcs.js'
-import { excelUrl, getReport } from '../../api/reports.js'
+import { excelUrl, pdfUrl } from '../../api/reports.js'
 import Field from '../../components/common/Field.jsx'
 import Notice from '../../components/common/Notice.jsx'
+import CallsTable from '../../components/report/CallsTable.jsx'
 import DayTrend from '../../components/report/DayTrend.jsx'
+import HoursTable from '../../components/report/HoursTable.jsx'
 import LossPareto from '../../components/report/LossPareto.jsx'
 import Pareto from '../../components/report/Pareto.jsx'
+import { periodsOf, UnitChoice } from '../../components/report/Period.jsx'
+import TargetBars from '../../components/report/TargetBars.jsx'
 import TotalsTable from '../../components/report/TotalsTable.jsx'
 import Waterfall from '../../components/report/Waterfall.jsx'
+import { useReport } from '../../hooks/useReport.js'
 import { count, day, duration, percent } from '../../utils/format.js'
+import { back, UNITS } from '../../utils/period.js'
 
-const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-const back = (days) => { const d = new Date(); d.setDate(d.getDate() - days); return iso(d) }
-const PERIODS = [['7 days', 6], ['30 days', 29], ['90 days', 89]]
+const PERIODS = [['Yesterday', 1, 1], ['7 days', 6, 0], ['30 days', 29, 0], ['90 days', 89, 0], ['1 year', 364, 0]]
 
 export default function Reports() {
   const [filter, setFilter] = useState(() => ({ first: back(6), last: back(0), machine: '' }))
   const [plcs, setPlcs] = useState([])
-  const [state, setState] = useState({ report: null, error: '' })
-  const { report, error } = state
+  const [unit, setUnit] = useState('day')
+  const { report, error } = useReport(filter)
   useEffect(() => { listPlcs().then(setPlcs, () => {}) }, [])
-  useEffect(() => {
-    let current = true // a slow answer must not replace a newer one
-    if (!filter.first || !filter.last) return undefined
-    getReport(filter).then(
-      (next) => { if (current) setState({ report: next, error: '' }) },
-      (e) => { if (current) setState({ report: null, error: e.message }) })
-    return () => { current = false }
-  }, [filter])
   const change = (part) => setFilter((now) => ({ ...now, ...part }))
   const t = report?.totals
   const many = report?.machines.length > 1
+  const by = report && periodsOf(report, unit).length > 1 ? unit : 'day' // a short period has no weeks or months to compare
+  const periods = report ? periodsOf(report, by) : []
+  const name = UNITS[by].label.toLowerCase()
 
   return (
     <>
       <div className="row spread wide">
         <h1>Reports</h1>
-        {report?.shifts.length > 0 && <a className="button" href={excelUrl(filter)}>Download Excel</a>}
+        {report?.shifts.length > 0 && (
+          <div className="row"><a className="button" href={pdfUrl(filter)}>Download PDF</a><a className="button" href={excelUrl(filter)}>Download Excel</a></div>
+        )}
       </div>
       <div className="row">
         <Field label="From" type="date" value={filter.first} max={filter.last} onChange={(e) => change({ first: e.target.value })} />
@@ -47,9 +48,9 @@ export default function Reports() {
             {plcs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        {PERIODS.map(([label, days]) => (
-          <button key={label} aria-pressed={filter.last === back(0) && filter.first === back(days)}
-            onClick={() => change({ first: back(days), last: back(0) })}>{label}</button>
+        {PERIODS.map(([label, from, to]) => (
+          <button key={label} aria-pressed={filter.last === back(to) && filter.first === back(from)}
+            onClick={() => change({ first: back(from), last: back(to) })}>{label}</button>
         ))}
       </div>
       {error && <Notice kind="error">{error}</Notice>}
@@ -67,12 +68,15 @@ export default function Reports() {
               ))}
             </dl>
           </section>
+          <UnitChoice report={report} value={by} onChange={setUnit} />
           <section className="card">
-            <h2>OEE by day</h2>
-            <DayTrend days={report.days} full label="OEE" value={(d) => d.oee} note={(d) => [
+            <h2>OEE by {name}</h2>
+            <DayTrend days={periods} unit={by} full label="OEE" value={(d) => d.oee} note={(d) => [
               `Availability ${percent(d.availability)}`, `Performance ${percent(d.performance)}`, `Quality ${percent(d.quality)}`]} />
-            <details><summary>Table of days</summary><TotalsTable keys={[['Day', (r) => day(r.date)]]} rows={report.days} /></details>
+            <details><summary>Table by {name}</summary><TotalsTable keys={[[UNITS[by].label, (r) => UNITS[by].long(r.date)]]} rows={periods} /></details>
           </section>
+          <section className="card"><h2>Target and actual by {name}</h2><TargetBars periods={periods} unit={by} /></section>
+          {report.hours.length > 0 && <section className="card"><h2>Hours</h2><HoursTable hours={report.hours} /></section>}
           {many && <section className="card"><h2>Machines</h2><TotalsTable keys={[['Machine', (r) => r.machine]]} rows={report.machines} /></section>}
           {report.waterfall.length > 0 && (
             <section className="card">
@@ -84,27 +88,14 @@ export default function Reports() {
           )}
           <LossPareto losses={report.losses} />
           <section className="card">
-            <h2>Scrap by day</h2>
-            <DayTrend days={report.days} label="scrap" value={(d) => (d.total ? d.rejected / d.total : null)}
+            <h2>Scrap by {name}</h2>
+            <DayTrend days={periods} unit={by} label="scrap" value={(d) => (d.total ? d.rejected / d.total : null)}
               note={(d) => [`${count(d.rejected)} of ${count(d.total)} parts rejected`]} />
             <h3>Reject reasons</h3>
             <Pareto heading="Reason" show={count} rows={report.reject_reasons.map((r) => ({ name: r.reason, amount: r.quantity }))} />
           </section>
           {report.calls.length > 0 && (
-            <section className="card">
-              <h2>Calls for help</h2>
-              <div className="scroll">
-                <table>
-                  <thead><tr><th>Machine</th><th>Call</th><th className="end">Calls</th><th className="end">Average until answered</th><th className="end">Average until solved</th></tr></thead>
-                  <tbody>
-                    {report.calls.map((c) => (
-                      <tr key={c.machine + c.kind}><td>{c.machine}</td><td>{c.kind}</td><td className="end">{count(c.count)}</td>
-                        <td className="end">{c.answer_sec == null ? '–' : duration(c.answer_sec)}</td><td className="end">{c.solve_sec == null ? '–' : duration(c.solve_sec)}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            <section className="card"><h2>Calls for help</h2><CallsTable calls={report.calls} /></section>
           )}
           <section className="card">
             <h2>Shifts</h2>

@@ -134,6 +134,11 @@ class OeeService:
             machine.category_reasons = _amounts(categories, NO_REASON)
         return machine
 
+    def hours(self, plc_id: int, run: ShiftRun, target: int | None) -> list[HourOut]:
+        """Figures for each hour of a finished shift."""
+        states = self._states(plc_id, run, run.end, self.production.status(plc_id))
+        return self._hourly(plc_id, run, run.end, states, target)
+
     def _hourly(self, plc_id: int, run: ShiftRun, now: datetime, states: list[StatePeriod],
                 target: int | None) -> list[HourOut]:
         """Figures for each hour of the shift so far."""

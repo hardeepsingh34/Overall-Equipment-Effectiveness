@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,6 +28,13 @@ class Settings(BaseSettings):
     backup_dir: Path = BACKEND_DIR.parent / "backups"  # better on another disk or a network folder
     log_dir: Path = BACKEND_DIR / "logs"
     pg_bin: Path | None = None  # found automatically when empty
+    # The daily email. Who gets it, and when, is set on the website.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_user: str | None = None
+    smtp_password: SecretStr = SecretStr("")
+    smtp_from: str | None = None
 
     @property
     def database_url(self) -> URL:

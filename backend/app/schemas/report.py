@@ -2,6 +2,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel
 
+from .oee import HourOut
+
 
 class Totals(BaseModel):
     oee: float | None
@@ -12,7 +14,8 @@ class Totals(BaseModel):
     good: int
     rejected: int
     target: int | None  # good parts planned, in the shifts that had a plan
-    attainment: float | None  # good parts made in those shifts / target
+    target_good: int | None  # good parts made in those shifts
+    attainment: float | None  # target_good / target
     planned_sec: float
     run_sec: float
     stopped_sec: float
@@ -22,7 +25,7 @@ class Totals(BaseModel):
 
 
 class DayTotals(Totals):
-    date: date
+    date: date  # the first day, for a week or month
 
 
 class MachineTotals(Totals):
@@ -32,6 +35,11 @@ class MachineTotals(Totals):
 
 class ShiftRow(Totals):
     date: date
+    shift: str
+    machine: str
+
+
+class HourRow(HourOut):
     shift: str
     machine: str
 
@@ -78,6 +86,9 @@ class Report(BaseModel):
     last: date
     totals: Totals
     days: list[DayTotals]
+    weeks: list[DayTotals]
+    months: list[DayTotals]
+    hours: list[HourRow]  # only in a report of one day
     machines: list[MachineTotals]
     shifts: list[ShiftRow]
     losses: list[LossRow]  # idle, stopped and breakdown time, longest first

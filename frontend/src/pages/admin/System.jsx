@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getStatus } from '../../api/system.js'
 import Backups from '../../components/common/Backups.jsx'
 import Notice from '../../components/common/Notice.jsx'
+import MailSettings from '../../components/settings/MailSettings.jsx'
 
 export default function System() {
   const [status, setStatus] = useState(null)
@@ -24,6 +25,7 @@ export default function System() {
       )}
     </section>
     {status && <Backups folder={status.backup_folder} backups={status.backups} onChanged={load} />}
+    <MailSettings />
     </>
   )
 }
