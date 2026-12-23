@@ -79,6 +79,14 @@ class ProductionRepository:
             .group_by(ReasonCode.text))
         return {text: int(quantity) for text, quantity in rows}
 
+    def reject_times(self, plc_id: int, start: datetime, end: datetime) -> list[tuple[datetime, int]]:
+        """Rejects with a log entry, by minute."""
+        minute = func.date_trunc("minute", RejectLog.recorded_at)
+        return [(at, int(quantity)) for at, quantity in self.session.execute(
+            select(minute, func.sum(RejectLog.quantity))
+            .where(RejectLog.plc_id == plc_id, RejectLog.recorded_at >= start, RejectLog.recorded_at < end)
+            .group_by(minute))]
+
     def summary_keys(self, since: date) -> set[tuple[int, int, date]]:
         return {tuple(row) for row in self.session.execute(
             select(ShiftSummary.plc_id, ShiftSummary.shift_id, ShiftSummary.shift_date)

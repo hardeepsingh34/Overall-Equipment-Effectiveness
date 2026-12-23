@@ -240,3 +240,20 @@ def test_hours_and_recent_breakdowns(session, plc):
     live = OeeService(session).live(now).machines[0]
     assert [(h.start, h.total) for h in live.hourly] == [(START, 4), (START + timedelta(hours=1), 4)]
     assert [(b.ongoing, round(b.seconds)) for b in live.recent_breakdowns] == [(True, 3), (False, 59)]
+
+
+def test_figures_for_each_hour(session, plc):
+    hour, minute = timedelta(hours=1), timedelta(minutes=1)
+    session.add_all([
+        MachineStateLog(plc_id=plc.id, state="running", started_at=START, ended_at=START + 45 * minute),
+        MachineStateLog(plc_id=plc.id, state="breakdown", started_at=START + 45 * minute, ended_at=START + hour),
+        MachineStateLog(plc_id=plc.id, state="running", started_at=START + hour),
+        ProductionCount(plc_id=plc.id, minute=START + 5 * minute, total=100, rejected=0, ideal_sec=2025),
+        ProductionCount(plc_id=plc.id, minute=START + 65 * minute, total=50, rejected=5, ideal_sec=900),
+        RejectLog(plc_id=plc.id, recorded_at=START + 10 * minute, quantity=20, source="operator"),
+        PlcStatus(plc_id=plc.id, updated_at=START + 90 * minute, last_seen_at=START + 90 * minute)])
+    session.commit()
+    first, second = OeeService(session).live(START + 90 * minute).machines[0].hourly
+    assert (first.availability, first.performance, first.quality) == pytest.approx((0.75, 0.75, 0.8))
+    assert first.oee == pytest.approx(0.45) and (first.good, first.rejected) == (80, 20)
+    assert (second.availability, second.performance, second.quality) == pytest.approx((1, 0.5, 0.9))

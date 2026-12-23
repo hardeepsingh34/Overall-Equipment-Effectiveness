@@ -63,7 +63,8 @@ so keep it on a trusted network and never open it to the internet.
 ## Design the screens
 
 Open **Screens** and press **Edit design**. Drag a component to move it, pull any side or corner to resize it, and
-click it to change its data, colours and text size. **PLC value** shows any DB address you type.
+click it to change its data, colours and text size. **PLC value** shows any DB address you type. **Line graph** shows a figure for
+each hour of the shift, and **Pie chart** shows how time, parts or reasons are divided.
 
 Changes are saved as a draft. The LED only changes when you press **Publish**. The last 20 earlier versions
 are kept, and can be loaded again. Deleting a component never stops data being recorded.

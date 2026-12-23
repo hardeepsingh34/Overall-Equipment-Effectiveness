@@ -14,10 +14,15 @@ class ReasonAmount(BaseModel):
     amount: float  # seconds for breakdowns, parts for rejects
 
 
-class HourCount(BaseModel):
+class HourOut(BaseModel):
     start: datetime
     total: int
+    good: int
     rejected: int
+    oee: float | None
+    availability: float | None
+    performance: float | None
+    quality: float | None
 
 
 class RecentBreakdown(BaseModel):
@@ -48,7 +53,7 @@ class LiveMachine(BaseModel):
     no_data_sec: float = 0
     reject_reasons: list[ReasonAmount] = []
     breakdown_reasons: list[ReasonAmount] = []
-    hourly: list[HourCount] = []
+    hourly: list[HourOut] = []
     recent_breakdowns: list[RecentBreakdown] = []  # newest first
     tags: dict[str, bool | int | float | None] = {}  # extra values, by "address|type"
     timeline: list[tuple[str, float, float]] = []  # state, from, to; 0 to 1 across the shift

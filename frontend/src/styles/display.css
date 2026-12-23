@@ -3,6 +3,8 @@
   color: #ffffff; font-family: 'Segoe UI', Roboto, Arial, sans-serif; cursor: none; }
 .led-screen { position: relative; overflow: hidden; }
 .led-box { position: absolute; overflow: hidden; box-sizing: border-box; border-radius: 6px; }
+.led-title { position: absolute; line-height: 1.3; white-space: nowrap; }
+.led-label { fill: #b8b8b8; fill: var(--led-muted, #b8b8b8); }
 .led-full, .led-fill, .led-tile { width: 100%; height: 100%; }
 .led-fill, .led-tile { border-radius: 6px; position: relative; overflow: hidden; }
 .led-tile { background: #1c1c1c; background: var(--led-tile, #1c1c1c); }

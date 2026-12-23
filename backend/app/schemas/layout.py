@@ -10,7 +10,8 @@ Ratio = Literal["oee", "availability", "performance", "quality"]
 Figure = Literal["oee", "availability", "performance", "quality", "total", "good", "rejected",
                  "run_sec", "idle_sec", "breakdown_sec", "shutdown_sec", "no_data_sec"]
 ComponentType = Literal["name", "text", "clock", "shift", "status", "value", "meter", "reasons",
-                        "timeline", "hourly", "breakdowns", "tag", "image"]
+                        "timeline", "hourly", "line", "pie", "breakdowns", "tag", "image"]
+Hourly = Literal["oee", "availability", "performance", "quality", "total", "good", "rejected"]
 Hex = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 Colour = Literal["red", "yellow", "green"] | Hex
 Number = Annotated[float, Field(allow_inf_nan=False, ge=-1e12, le=1e12)]
@@ -48,7 +49,8 @@ class Props(Strict):
     colours: ColourRules | None = None
     field: Figure | None = None
     text: Annotated[str, Field(max_length=200)] | None = None
-    kind: Literal["reject", "breakdown"] | None = None
+    kind: Literal["reject", "breakdown", "time", "parts"] | None = None
+    colour: Hex | None = None  # of the line in a line graph
     image: int | None = None
     # A value read straight from the PLC. An empty address means it is not set yet.
     address: Annotated[str, Field(max_length=40)] | None = None
@@ -77,7 +79,11 @@ class LayoutComponent(Strict):
             raise ValueError("Choose what this number shows.")
         if self.type == "meter" and p.field not in Ratio.__args__:
             raise ValueError("A bar can only show OEE, availability, performance or quality.")
-        if self.type == "reasons" and p.kind is None:
+        if self.type == "line" and p.field not in Hourly.__args__:
+            raise ValueError("Choose what this line graph shows.")
+        if self.type == "pie" and p.kind is None:
+            raise ValueError("Choose what this pie chart shows.")
+        if self.type == "reasons" and p.kind not in ("reject", "breakdown"):
             raise ValueError("Choose breakdown or reject reasons.")
         if self.type == "tag" and p.address:
             # Saved in one spelling, because the live values are looked up by it.

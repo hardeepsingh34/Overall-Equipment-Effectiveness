@@ -1,6 +1,6 @@
 import Field from '../common/Field.jsx'
 import AddressFields from './AddressFields.jsx'
-import { CATALOGUE, FIGURES, isRatio, RATIOS } from './catalogue.js'
+import { CATALOGUE, FIGURES, HOURLY, isRatio, PIES, RATIOS } from './catalogue.js'
 import ColourInput from './ColourInput.jsx'
 import ColourRules from './ColourRules.jsx'
 import ImagePicker from './ImagePicker.jsx'
@@ -45,6 +45,20 @@ export default function Inspector({ component: c, layout, machines, screenPlc, o
           </select>
         </Field>
       )}
+      {['hourly', 'pie'].filter(has).map((name) => {
+        const [key, list] = name === 'pie' ? ['kind', PIES] : ['field', HOURLY]
+        const labels = Object.fromEntries(list)
+        return (
+          <Field key={name} label="Shows">
+            <select value={c.props[key]} onChange={(e) => set({ [key]: e.target.value,
+              // Keep a title the admin wrote.
+              ...((!c.props.label || c.props.label === labels[c.props[key]]) && { label: labels[e.target.value] }) })}>
+              {list.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+          </Field>
+        )
+      })}
+      {has('line') && <ColourInput label="Line colour" value={c.props.colour} fallback="#338ced" onChange={(colour) => set({ colour }, 'line')} />}
       {has('kind') && (
         <Field label="Shows">
           <select value={c.props.kind} onChange={(e) => set({ kind: e.target.value,

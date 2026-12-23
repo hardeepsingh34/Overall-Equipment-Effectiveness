@@ -6,7 +6,7 @@ from app.models import Plc, PlcStatus, ShiftSummary
 from app.repositories.plc_repository import PlcRepository
 from app.repositories.production_repository import ProductionRepository
 from app.repositories.settings_repository import SettingsRepository
-from app.schemas.oee import (HourCount, LiveMachine, LiveOut, ReasonAmount, RecentBreakdown,
+from app.schemas.oee import (HourOut, LiveMachine, LiveOut, ReasonAmount, RecentBreakdown,
                              ShiftOut)
 
 from .oee_calculation import Figures, StatePeriod, calculate, timeline
@@ -75,7 +75,7 @@ class OeeService:
         if run:
             states = self._states(plc.id, run, now, status)
             f = self.figures(plc.id, run, now, status, states)
-            machine.hourly = self._hourly(plc.id, run, now)
+            machine.hourly = self._hourly(plc.id, run, now, states)
             machine.recent_breakdowns = [
                 RecentBreakdown(start=s.start.astimezone(), seconds=(s.end - s.start).total_seconds(),
                                 ongoing=machine.state == "breakdown" and s is states[-1], reason=s.reason)
@@ -90,18 +90,24 @@ class OeeService:
             machine.breakdown_reasons = _amounts(f.breakdown_reasons, "No reason given")
         return machine
 
-    def _hourly(self, plc_id: int, run: ShiftRun, now: datetime) -> list[HourCount]:
-        """Parts made in each hour of the shift so far."""
-        hour = timedelta(hours=1)
-        hours = [HourCount(start=(run.start + n * hour).astimezone(), total=0, rejected=0)
-                 for n in range(int((min(now, run.end) - run.start) / hour) + 1)
-                 if run.start + n * hour < run.end]
-        for row in self.production.counts(plc_id, run.start, run.end):
-            index = int((row.minute - run.start) / hour)
-            if index < len(hours):
-                hours[index].total += row.total
-                hours[index].rejected += row.rejected
-        return hours
+    def _hourly(self, plc_id: int, run: ShiftRun, now: datetime, states: list[StatePeriod]) -> list[HourOut]:
+        """Figures for each hour of the shift so far."""
+        until, hour = min(now, run.end), timedelta(hours=1)
+        counts = self.production.counts(plc_id, run.start, run.end)
+        rejects = self.production.reject_times(plc_id, run.start, run.end)
+        working, reduces = run.working_periods(until), self.settings.value(SHUTDOWN_REDUCES_OEE, True)
+        result, start = [], run.start
+        while start < until:
+            end = start + hour
+            f = calculate(
+                [(max(a, start), min(b, end)) for a, b in working if a < end and b > start],
+                [s for s in states if s.start < end and s.end > start],
+                [c for c in counts if start <= c.minute < end],
+                sum(quantity for at, quantity in rejects if start <= at < end), reduces)
+            result.append(HourOut(start=start.astimezone(), **{
+                name: getattr(f, name) for name in HourOut.model_fields if name != "start"}))
+            start = end
+        return result
 
     def close_finished_shifts(self, now: datetime) -> int:
         """Save the totals of shifts that have ended. Safe to call again."""

@@ -23,12 +23,18 @@ def test_default_layouts_are_valid():
 @pytest.mark.parametrize("change", [
     {"x": 21}, {"w": 0}, {"type": "script"}, {"props": {}}, {"props": {"field": "password"}},
     {"props": {"field": "oee", "style": {"text": "url(x)"}}}, {"props": {"field": "oee", "html": "x"}},
+    {"type": "line", "props": {"field": "run_sec"}}, {"type": "pie", "props": {}},
+    {"type": "reasons", "props": {"kind": "time"}},
     {"type": "tag", "props": {"address": "DB1.DBW0", "data_type": "REAL"}}])
 def test_bad_layouts_are_refused(change):
     bad = layout(("value", {"field": "oee"}))
     bad["components"][0].update(change)
     with pytest.raises(ValidationError):
         Layout.model_validate(bad)
+
+
+def test_charts_are_accepted():
+    Layout.model_validate(layout(("line", {"field": "oee", "colour": "#257de0"}), ("pie", {"kind": "time"})))
 
 
 def test_layout_is_tidied():

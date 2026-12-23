@@ -232,7 +232,125 @@ function Breakdowns({ props, machine, w, h }) {
   )
 }
 
+const LINE = '#338ced'
+
+/** One figure for each hour of the shift. An hour without a value leaves a gap. */
+function LineGraph({ props, machine, live, w, h }) {
+  const ratio = RATIOS.includes(props.field)
+  const slots = live.shift ? Math.max(1, Math.ceil((Date.parse(live.shift.end) - Date.parse(live.shift.start)) / 3600000)) : 1
+  const points = ((machine && machine.hourly) || []).map((x, i) => ({ i, start: x.start,
+    // No parts in an hour without data means nobody knows, not zero.
+    value: x.availability == null && !x.total ? null : x[props.field] }))
+  const known = points.filter((p) => p.value != null)
+  const top = Math.max(ratio ? 1 : 4, ...known.map((p) => p.value))
+  const title = Math.min(h * 0.12, w * 0.05)
+  const size = Math.max(8, Math.min(h * 0.09, w * 0.03))
+  const left = w * 0.03 + size * 3.4
+  const slot = (w * 0.97 - left) / slots
+  const y0 = title * 1.6 + size * 1.6
+  const y1 = h - size * 2.1
+  const x = (i) => left + (i + 0.5) * slot
+  const y = (value) => y1 - (value / top) * (y1 - y0)
+  const text = (value) => (ratio ? percent(value, 0) : count(Math.round(value)))
+  const path = known.map((p, n) => `${n && known[n - 1].i === p.i - 1 ? 'L' : 'M'}${x(p.i)},${y(p.value)}`).join('')
+  const colour = props.colour || LINE
+  const every = Math.max(1, Math.ceil((size * 3.4) / slot)) // leave out labels that would touch
+  const last = known.length ? known[known.length - 1].i : 0
+  const dot = Math.max(4, size * 0.3)
+  return (
+    <div className="led-tile">
+      <div className="led-muted led-title" style={{ fontSize: title, left: w * 0.03, top: h * 0.03 }}>{props.label}</div>
+      {!known.length && <div className="led-title" style={{ fontSize: title, left: w * 0.03, top: h * 0.45 }}>{live.shift ? 'No figures yet' : 'No shift now'}</div>}
+      {known.length > 0 && (
+        <svg width={w} height={h} style={{ position: 'absolute', top: 0, left: 0, fontSize: size }}>
+          {[0, 0.5, 1].map((part) => (
+            <g key={part}>
+              <line x1={left} x2={w * 0.97} y1={y(part * top)} y2={y(part * top)} stroke="#4a4a4a" strokeWidth="1" />
+              <text className="led-label" x={left - size * 0.5} y={y(part * top) + size * 0.35} textAnchor="end">{text(part * top)}</text>
+            </g>
+          ))}
+          {points.map((p) => p.i % every === 0 && <text key={p.i} className="led-label" x={x(p.i)} y={h - size * 0.6} textAnchor="middle">{plantClock(p.start)}</text>)}
+          <path d={path} fill="none" stroke={colour} strokeWidth={Math.max(2, size * 0.14)} strokeLinejoin="round" />
+          {known.map((p) => <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={dot} fill={colour} />)}
+          {known.map((p) => (last - p.i) % every === 0 && (
+            <text key={p.i} x={x(p.i)} y={y(p.value) - dot - size * 0.4} textAnchor="middle" fill="currentColor" fontWeight="700">{text(p.value)}</text>
+          ))}
+        </svg>
+      )}
+    </div>
+  )
+}
+
+const SLICES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b']
+const REST = '#8a8a8a'
+const MOST_SLICES = SLICES.length
+
+/** Parts of a pie as { name, amount, colour, text }. Empty parts are left out. */
+function pieParts(kind, machine) {
+  if (!machine) return []
+  if (kind === 'time') {
+    return ['running', 'idle', 'breakdown', 'shutdown', 'no_data'].map((state) => {
+      const amount = machine[state === 'running' ? 'run_sec' : `${state}_sec`]
+      return { name: STATES[state].label, amount, text: duration(amount), colour: state === 'no_data' ? '#4a4a4a' : STATES[state].colour }
+    }).filter((p) => p.amount > 0)
+  }
+  if (kind === 'parts') {
+    return [['Good', machine.good, COLOURS.green], ['Rejected', machine.rejected, COLOURS.red]]
+      .map(([name, amount, colour]) => ({ name, amount, colour, text: count(amount) })).filter((p) => p.amount > 0)
+  }
+  const text = (amount) => (kind === 'reject' ? count(amount) : duration(amount))
+  const all = machine[`${kind}_reasons`]
+  // In order of name, so a reason keeps its place and colour while the amounts change.
+  const shown = all.slice(0, all.length > MOST_SLICES ? MOST_SLICES - 1 : MOST_SLICES)
+    .sort((a, b) => (a.reason < b.reason ? -1 : 1))
+    .map((r, i) => ({ name: r.reason, amount: r.amount, colour: SLICES[i], text: text(r.amount) }))
+  const rest = all.slice(shown.length).reduce((sum, r) => sum + r.amount, 0)
+  return rest > 0 ? [...shown, { name: 'Other', amount: rest, colour: REST, text: text(rest) }] : shown
+}
+
+function PieChart({ props, machine, w, h }) {
+  const parts = pieParts(props.kind, machine)
+  const total = parts.reduce((sum, p) => sum + p.amount, 0)
+  const title = Math.min(h * 0.12, w * 0.07)
+  const top = title * 1.7
+  const beside = w > (h - top) * 1.25 // the legend goes beside a wide pie and below a tall one
+  const across = beside ? Math.min(h - top - h * 0.05, w * 0.45) : Math.min(w * 0.8, (h - top) * 0.55)
+  const r = Math.max(1, across / 2)
+  const legendW = beside ? w * 0.92 - across - w * 0.04 : w * 0.92
+  const legendH = beside ? h - top - h * 0.05 : h - top - across - h * 0.06
+  const row = Math.min(legendH / Math.max(1, parts.length), legendW * 0.13, h * 0.14)
+  const edge = (props.style && props.style.background) || '#1c1c1c'
+  let turn = 0
+  const slices = parts.map((p) => {
+    const from = turn
+    turn += (p.amount / total) * 2 * Math.PI
+    const point = (angle) => `${r + r * Math.sin(angle)},${r - r * Math.cos(angle)}`
+    return { ...p, d: `M${r},${r}L${point(from)}A${r},${r} 0 ${turn - from > Math.PI ? 1 : 0} 1 ${point(turn)}Z` }
+  })
+  return (
+    <div className="led-tile">
+      <div className="led-muted led-title" style={{ fontSize: title, left: w * 0.03, top: h * 0.03 }}>{props.label}</div>
+      {!parts.length && <div className="led-title" style={{ fontSize: title, left: w * 0.03, top }}>None so far</div>}
+      {parts.length > 0 && (
+        <svg width={across} height={across} style={{ position: 'absolute', top, left: beside ? w * 0.04 : (w - across) / 2 }}>
+          {slices.length === 1 ? <circle cx={r} cy={r} r={r} fill={slices[0].colour} />
+            : slices.map((p) => <path key={p.name} d={p.d} fill={p.colour} stroke={edge} strokeWidth="2" />)}
+        </svg>
+      )}
+      <div style={{ position: 'absolute', left: beside ? across + w * 0.08 : w * 0.04, width: legendW, fontSize: row * 0.6, lineHeight: `${row}px`,
+        top: beside ? top + Math.max(0, (across - row * parts.length) / 2) : top + across + h * 0.03 }}>
+        {parts.map((p) => (
+          <div key={p.name} className="led-row">
+            <strong>{p.text} <span className="led-muted">{Math.round((p.amount / total) * 100)}%</span></strong>
+            <i className="led-key" style={{ background: p.colour, width: row * 0.45, height: row * 0.45 }} /> {p.name}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export const WIDGETS = {
   name: Name, text: Text, clock: Clock, shift: Shift, status: Status, value: Value, meter: Meter,
-  reasons: Reasons, timeline: Timeline, hourly: Hourly, breakdowns: Breakdowns, tag: PlcValue, image: Picture,
+  reasons: Reasons, timeline: Timeline, hourly: Hourly, line: LineGraph, pie: PieChart, breakdowns: Breakdowns, tag: PlcValue, image: Picture,
 }
