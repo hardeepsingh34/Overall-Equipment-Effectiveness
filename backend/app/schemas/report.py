@@ -11,8 +11,11 @@ class Totals(BaseModel):
     total: int
     good: int
     rejected: int
+    target: int | None  # good parts planned, in the shifts that had a plan
+    attainment: float | None  # good parts made in those shifts / target
     planned_sec: float
     run_sec: float
+    stopped_sec: float
     breakdown_sec: float
     shutdown_sec: float
     no_data_sec: float

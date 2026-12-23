@@ -20,6 +20,7 @@ from app.core.errors import PlcError
 from app.models import PlcStatus
 from app.plc.address import Address
 from app.plc.client import Endpoint, connect
+from app.plc.fields import count_only
 from app.plc.reading import Tag, read_values, to_reading
 from app.repositories.plc_repository import PlcRepository
 from app.repositories.display_repository import DisplayRepository
@@ -57,7 +58,7 @@ def load_jobs(session: Session) -> dict[int, PlcJob]:
         key = hashlib.sha256(repr((endpoint, sorted(tags, key=lambda t: t[0]))).encode()).hexdigest()
         jobs[plc.id] = PlcJob(plc.id, plc.name, endpoint, tags, RecordingRules(
             key, plc.ideal_cycle_sec, plc.breakdown_reason_source == "plc",
-            plc.reject_reason_source == "plc"))
+            plc.reject_reason_source == "plc", plc.stop_after_sec))
     return jobs
 
 
@@ -116,9 +117,10 @@ class PlcWorker(threading.Thread):
 
     def _read_until_stopped(self, reader) -> None:
         tags = dict(self.job.tags)
+        no_status = count_only(tags)
         while not self.stopping.is_set():
             started = time.monotonic()
-            reading = to_reading(read_values(reader, tags))
+            reading = to_reading(read_values(reader, tags), no_status)
             self.heartbeat.check(reading.heartbeat)
             self._report(None)
             self._save(lambda recorder, now: recorder.record(reading, now))

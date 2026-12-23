@@ -17,6 +17,7 @@ class Plc(Base):
     __table_args__ = (
         UniqueConstraint("ip_address", "port"),
         CheckConstraint("ideal_cycle_sec > 0", name="ideal_cycle_positive"),
+        CheckConstraint("stop_after_sec > 0", name="stop_after_positive"),
         CheckConstraint(one_of("breakdown_reason_source", REASON_SOURCES), name="breakdown_source"),
         CheckConstraint(one_of("reject_reason_source", REASON_SOURCES), name="reject_source"),
     )
@@ -31,6 +32,8 @@ class Plc(Base):
     display_order: Mapped[int] = mapped_column(server_default="0")
     # Used when the PLC does not send its own ideal cycle time.
     ideal_cycle_sec: Mapped[float | None]
+    # A line that only sends a count is "stopped" after this long without a part.
+    stop_after_sec: Mapped[int] = mapped_column(server_default="60")
     breakdown_reason_source: Mapped[str] = mapped_column(String(10), server_default="plc")
     reject_reason_source: Mapped[str] = mapped_column(String(10), server_default="plc")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

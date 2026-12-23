@@ -17,6 +17,7 @@ class PlcIn(BaseModel):
     enabled: bool = True
     display_order: int = Field(0, ge=0, le=1000)
     ideal_cycle_sec: float | None = Field(None, gt=0, le=86400)
+    stop_after_sec: int = Field(60, ge=5, le=3600)
     breakdown_reason_source: Source = "plc"
     reject_reason_source: Source = "plc"
 

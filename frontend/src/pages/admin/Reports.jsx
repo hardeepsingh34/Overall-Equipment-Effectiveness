@@ -51,13 +51,15 @@ export default function Reports() {
         ))}
       </div>
       {error && <Notice kind="error">{error}</Notice>}
-      {report && !report.shifts.length && <Notice>No finished shifts in this period. A shift appears here about a minute after it ends.</Notice>}
+      {report && !report.shifts.length && <Notice>No finished shifts in this period. A shift appears here a few minutes after it ends.</Notice>}
       {report?.shifts.length > 0 && (
         <>
           <section className="card">
             <dl className="figures totals">
               {[['OEE', percent(t.oee)], ['Availability', percent(t.availability)], ['Performance', percent(t.performance)],
                 ['Quality', percent(t.quality)], ['Parts made', count(t.total)], ['Rejected', count(t.rejected)],
+                ...(t.target ? [['Target reached', percent(t.attainment)]] : []),
+                ...(t.stopped_sec ? [['Stopped, no reason', duration(t.stopped_sec)]] : []),
                 ['Breakdown time', duration(t.breakdown_sec)], ['No data', duration(t.no_data_sec)]].map(([name, value]) => (
                 <div key={name}><dt>{name}</dt><dd>{value}</dd></div>
               ))}

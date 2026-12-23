@@ -90,8 +90,9 @@ def test_suggestions_use_common_names():
 def test_required_fields():
     check_fields(set())
     check_fields({"status", "total_count"})
+    check_fields({"total_count"})  # a line that only sends a count
     check_fields({"running", "breakdown", "total_count"})
-    for bad in ({"status"}, {"total_count"}, {"breakdown", "total_count"}, {"status", "running", "total_count"}):
+    for bad in ({"status"}, {"breakdown", "total_count"}, {"status", "running", "total_count"}):
         with pytest.raises(ValueError):
             check_fields(bad)
 

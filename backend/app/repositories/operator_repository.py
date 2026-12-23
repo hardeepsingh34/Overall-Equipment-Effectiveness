@@ -11,11 +11,11 @@ class OperatorRepository:
         self.session = session
 
     def breakdowns(self, plc_id: int, start: datetime, end: datetime):
-        """Rows of (breakdown, reason text), newest first."""
+        """Rows of (breakdown or stop, reason text), newest first."""
         return self.session.execute(
             select(MachineStateLog, ReasonCode.text)
             .outerjoin(ReasonCode, ReasonCode.id == MachineStateLog.reason_code_id)
-            .where(MachineStateLog.plc_id == plc_id, MachineStateLog.state == "breakdown",
+            .where(MachineStateLog.plc_id == plc_id, MachineStateLog.state.in_(("breakdown", "stopped")),
                    MachineStateLog.started_at < end,
                    or_(MachineStateLog.ended_at.is_(None), MachineStateLog.ended_at > start))
             .order_by(MachineStateLog.started_at.desc())).all()

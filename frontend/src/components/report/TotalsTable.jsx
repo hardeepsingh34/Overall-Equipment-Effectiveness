@@ -3,7 +3,8 @@ import { count, duration, percent } from '../../utils/format.js'
 const COLUMNS = [['OEE', (t) => percent(t.oee)], ['Availability', (t) => percent(t.availability)],
   ['Performance', (t) => percent(t.performance)], ['Quality', (t) => percent(t.quality)],
   ['Total', (t) => count(t.total)], ['Rejected', (t) => count(t.rejected)],
-  ['Running', (t) => duration(t.run_sec)], ['Breakdown', (t) => duration(t.breakdown_sec)],
+  ['Target', (t) => count(t.target)], ['Reached', (t) => percent(t.attainment)],
+  ['Running', (t) => duration(t.run_sec)], ['Stopped', (t) => duration(t.stopped_sec)], ['Breakdown', (t) => duration(t.breakdown_sec)],
   ['No data', (t) => duration(t.no_data_sec)]]
 
 /** keys: [[heading, row => text]] name each row; the OEE figures follow. */

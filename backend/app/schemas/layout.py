@@ -8,9 +8,11 @@ from app.plc.address import Address
 
 Ratio = Literal["oee", "availability", "performance", "quality"]
 Figure = Literal["oee", "availability", "performance", "quality", "total", "good", "rejected",
-                 "run_sec", "idle_sec", "breakdown_sec", "shutdown_sec", "no_data_sec"]
+                 "target", "expected", "ahead",
+                 "run_sec", "idle_sec", "stopped_sec", "breakdown_sec", "shutdown_sec", "no_data_sec"]
 ComponentType = Literal["name", "text", "clock", "shift", "status", "value", "meter", "reasons",
-                        "timeline", "hourly", "line", "pie", "breakdowns", "tag", "image"]
+                        "timeline", "hourly", "line", "pie", "breakdowns", "tag", "image",
+                        "target", "part"]
 Hourly = Literal["oee", "availability", "performance", "quality", "total", "good", "rejected"]
 Hex = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 Colour = Literal["red", "yellow", "green"] | Hex

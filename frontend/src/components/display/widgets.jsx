@@ -189,29 +189,82 @@ function Timeline({ machine, live, w, h }) {
   )
 }
 
-/** Parts made in each hour of the shift. */
+const LINE = '#338ced'
+const TARGET = '#ffffff'
+
+/** Good and rejected parts in each hour of the shift, with a mark at the hour's target. */
 function Hourly({ props, machine, live, w, h }) {
   const hours = (machine && machine.hourly) || []
   const slots = live.shift ? Math.max(1, Math.ceil((Date.parse(live.shift.end) - Date.parse(live.shift.start)) / 3600000)) : 1
-  const most = Math.max(1, ...hours.map((x) => x.total))
+  const most = Math.max(1, ...hours.map((x) => Math.max(x.total, x.target || 0)))
   const slot = (w * 0.94) / slots
   const size = Math.min(h * 0.1, slot * 0.3)
   const title = Math.min(h * 0.12, w * 0.05)
   const plot = h * 0.92 - title * 1.4 - size * 3
+  const foot = h * 0.04 + size * 1.4 // the clock times
+  const key = title * 0.6
+  const keys = [['Good', LINE], ['Rejected', COLOURS.red]].concat(hours.some((x) => x.target) ? [['Target', TARGET]] : [])
   return (
     <div className="led-tile" style={{ padding: `${h * 0.04}px ${w * 0.03}px` }}>
-      <div className="led-muted" style={{ fontSize: title, lineHeight: 1.4 }}>{props.label}</div>
+      <div className="led-muted led-row" style={{ fontSize: title, lineHeight: 1.4 }}>
+        <span style={{ float: 'right', fontSize: title * 0.75, lineHeight: `${title * 1.4}px` }}>
+          {keys.map(([name, colour]) => (
+            <span key={name} style={{ marginLeft: key }}>
+              <i className="led-key" style={{ background: colour, width: key, height: name === 'Target' ? 3 : key, verticalAlign: name === 'Target' ? 'middle' : undefined }} /> {name}
+            </span>
+          ))}
+        </span>
+        {props.label}
+      </div>
       {!live.shift && <div style={{ fontSize: title }}>No shift now</div>}
       {hours.map((x, i) => (
         <div key={x.start} style={{ position: 'absolute', bottom: h * 0.04, left: w * 0.03 + i * slot, width: slot,
           textAlign: 'center', fontSize: size, lineHeight: 1.4 }}>
-          <div>{count(x.total)}</div>
-          <div style={{ height: (x.total / most) * plot, width: '64%', margin: '0 auto', background: '#338ced', borderRadius: '4px 4px 0 0' }} />
+          <div>{x.availability == null && !x.total ? '–' : count(x.total)}</div>
+          {x.rejected > 0 && <div style={{ height: Math.max(2, (x.rejected / most) * plot), width: '64%', margin: '0 auto 2px', background: COLOURS.red, borderRadius: '4px 4px 0 0' }} />}
+          <div style={{ height: (x.good / most) * plot, width: '64%', margin: '0 auto', background: LINE, borderRadius: x.rejected ? 0 : '4px 4px 0 0' }} />
           <div className="led-muted">{plantClock(x.start)}</div>
         </div>
       ))}
+      {hours.map((x, i) => x.target > 0 && (
+        <div key={x.start} style={{ position: 'absolute', left: w * 0.03 + (i + 0.08) * slot, width: slot * 0.84, height: 3,
+          bottom: foot + (x.target / most) * plot - 1, background: TARGET }} />
+      ))}
     </div>
   )
+}
+
+/** Good parts against the plan. The mark on the bar is where the line should be now. */
+function Target({ props, machine, w, h }) {
+  const { good, target, expected, ahead } = machine || {}
+  const planned = target != null
+  const main = count(good)
+  const rest = planned ? ` / ${count(target)}` : ''
+  const label = Math.min(h * 0.145, w * 0.07)
+  const pad = w * 0.04
+  const note = !planned ? 'No target for this shift' : ahead === 0 ? 'On target'
+    : `${ahead < 0 ? '▼' : '▲'} ${count(Math.abs(ahead))} ${ahead < 0 ? 'behind' : 'ahead'}`
+  const place = (value) => `${Math.min(1, Math.max(0, value / target)) * 100}%`
+  return (
+    <div className="led-tile" style={{ padding: `${h * 0.05}px ${pad}px` }}>
+      <div className="led-muted led-row" style={{ fontSize: label, lineHeight: 1.3 }}>{props.label}</div>
+      <div style={{ fontSize: fit((main + rest).padEnd(9), w * 0.92, h * 0.34), lineHeight: `${h * 0.37}px`, fontWeight: 700, whiteSpace: 'nowrap' }}>
+        {main}<span className="led-muted">{rest}</span>
+      </div>
+      {planned && (
+        <div style={{ position: 'relative', height: h * 0.09, margin: `${h * 0.02}px 0` }}>
+          <div className="led-track" style={{ height: '100%' }}><div style={{ height: '100%', width: place(good), background: LINE }} /></div>
+          <div style={{ position: 'absolute', top: -h * 0.02, bottom: -h * 0.02, left: place(expected), width: 4, marginLeft: -2, background: TARGET }} />
+        </div>
+      )}
+      <div className={planned ? 'led-row' : 'led-row led-muted'} style={{ fontSize: label, lineHeight: 1.3 }}>{note}</div>
+    </div>
+  )
+}
+
+function RunningPart({ props, machine, w, h }) {
+  const text = (machine && machine.part) || ''
+  return <div className={`led-line${right(props)}`} style={{ fontSize: sized(props, fit(text, w, h * 0.5)) }}>{text}</div>
 }
 
 function Breakdowns({ props, machine, w, h }) {
@@ -232,8 +285,6 @@ function Breakdowns({ props, machine, w, h }) {
   )
 }
 
-const LINE = '#338ced'
-
 /** One figure for each hour of the shift. An hour without a value leaves a gap. */
 function LineGraph({ props, machine, live, w, h }) {
   const ratio = RATIOS.includes(props.field)
@@ -242,7 +293,9 @@ function LineGraph({ props, machine, live, w, h }) {
     // No parts in an hour without data means nobody knows, not zero.
     value: x.availability == null && !x.total ? null : x[props.field] }))
   const known = points.filter((p) => p.value != null)
-  const top = Math.max(ratio ? 1 : 4, ...known.map((p) => p.value))
+  // Targets are for good parts, so only that line can be compared with them.
+  const goals = props.field === 'good' ? ((machine && machine.hourly) || []).map((x, i) => ({ i, value: x.target })).filter((p) => p.value != null) : []
+  const top = Math.max(ratio ? 1 : 4, ...known.map((p) => p.value), ...goals.map((p) => p.value))
   const title = Math.min(h * 0.12, w * 0.05)
   const size = Math.max(8, Math.min(h * 0.09, w * 0.03))
   const left = w * 0.03 + size * 3.4
@@ -270,6 +323,8 @@ function LineGraph({ props, machine, live, w, h }) {
             </g>
           ))}
           {points.map((p) => p.i % every === 0 && <text key={p.i} className="led-label" x={x(p.i)} y={h - size * 0.6} textAnchor="middle">{plantClock(p.start)}</text>)}
+          {goals.length > 0 && <path d={goals.map((p, n) => `${n ? 'L' : 'M'}${x(p.i)},${y(p.value)}`).join('')} fill="none" stroke={TARGET} strokeWidth="2" strokeDasharray="8 6" />}
+          {goals.length > 0 && <text className="led-label" x={w * 0.97} y={title * 1.2} textAnchor="end">- - Target</text>}
           <path d={path} fill="none" stroke={colour} strokeWidth={Math.max(2, size * 0.14)} strokeLinejoin="round" />
           {known.map((p) => <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r={dot} fill={colour} />)}
           {known.map((p) => (last - p.i) % every === 0 && (
@@ -289,7 +344,7 @@ const MOST_SLICES = SLICES.length
 function pieParts(kind, machine) {
   if (!machine) return []
   if (kind === 'time') {
-    return ['running', 'idle', 'breakdown', 'shutdown', 'no_data'].map((state) => {
+    return ['running', 'idle', 'stopped', 'breakdown', 'shutdown', 'no_data'].map((state) => {
       const amount = machine[state === 'running' ? 'run_sec' : `${state}_sec`]
       return { name: STATES[state].label, amount, text: duration(amount), colour: state === 'no_data' ? '#4a4a4a' : STATES[state].colour }
     }).filter((p) => p.amount > 0)
@@ -353,4 +408,5 @@ function PieChart({ props, machine, w, h }) {
 export const WIDGETS = {
   name: Name, text: Text, clock: Clock, shift: Shift, status: Status, value: Value, meter: Meter,
   reasons: Reasons, timeline: Timeline, hourly: Hourly, line: LineGraph, pie: PieChart, breakdowns: Breakdowns, tag: PlcValue, image: Picture,
+  target: Target, part: RunningPart,
 }

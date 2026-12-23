@@ -82,7 +82,7 @@ function Setup({ plc, mapping, onSaved }) {
           <h2>Addresses</h2>
           <label className="check"><input type="checkbox" checked={live} onChange={(e) => { setLive(e.target.checked); setValues({}) }} /> Show live values</label>
         </div>
-        <p className="muted">Correct any address here. A status code or running signal, and a total count, are needed. Leave unused fields empty.</p>
+        <p className="muted">Correct any address here. Only the total count is needed. Without a status code or running signal, the line counts as stopped when no parts arrive for a while. Leave unused fields empty.</p>
         {message && <Notice kind="success">{message}</Notice>}
         {liveError && <Notice kind="error">{liveError}</Notice>}
         <MappingTable fields={fields} rows={rows} values={values}

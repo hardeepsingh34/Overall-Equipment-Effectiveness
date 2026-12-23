@@ -72,10 +72,22 @@ are kept, and can be loaded again. Deleting a component never stops data being r
 A published design for the screen showing all machines does not change when a PLC is added later. Add the new
 machine by hand, or press **Use the default design**.
 
+## Targets and parts
+
+On the **Plan** page, enter the good parts each line should make in each shift. **Copy the last plan** saves typing.
+If you change a shift's start time, enter the plans for that shift again. The page also holds the part list with ideal cycle times.
+Operators choose the part they are running. Until they do, the ideal cycle time of the PLC is used.
+
+## Lines that only send a count
+
+If a PLC has no machine status, map only the total count. The line is **running** while parts arrive and
+**stopped** when none arrive for the time set on the PLC page (60 seconds by default, and at least two cycles).
+The stop is counted from the last part. When an operator gives it a reason, it becomes a breakdown.
+
 ## Operators
 
 Add operators on the **Users** page. They log in on a phone or PC, choose a machine, and pick the
-reason for each breakdown in this shift or the last one. They can enter rejects for machines whose
+reason for each breakdown or stop in this shift or the last one. They can enter rejects for machines whose
 reject reasons are set to come from the operator (PLC settings).
 
 ## How OEE is calculated
@@ -90,7 +102,8 @@ reject reasons are set to come from the operator (PLC settings).
   of OEE and shown as "no data". Parts made in that time are not counted.
 - **Shutdowns** lower Availability, unless this is switched off on the Shifts page.
 - **Breaks:** parts made during a break count as parts, but not towards Performance.
-- **Finished shifts** are saved a minute after they end. Later changes to shifts or settings do not alter them.
+- **Stops** lower Availability, with or without a reason.
+- **Finished shifts** are saved a few minutes after they end. Later changes to shifts or settings do not alter them.
 
 ## Reports
 

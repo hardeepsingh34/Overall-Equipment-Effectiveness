@@ -8,6 +8,8 @@ const OEE_COLOURS = { limits: [[0.6, 'red'], [0.85, 'yellow']], above: 'green' }
 export const CATALOGUE = {
   status: { label: 'Machine status', size: [8, 3], props: {}, options: ['machine'], style: ['size', 'align', 'border'] },
   value: { label: 'Number', size: [6, 3], props: { field: 'total', label: 'Total' }, options: ['machine', 'field', 'label', 'colours'], style: ['size', 'align', 'text', 'background', 'border'] },
+  target: { label: 'Target and actual', size: [10, 4], props: { label: 'Target and good parts' }, options: ['machine', 'label'], style: ['text', 'background', 'border'] },
+  part: { label: 'Running part', size: [6, 2], props: {}, options: ['machine'], style: ['size', 'align', 'text', 'background', 'border'] },
   meter: { label: 'Progress bar', size: [8, 2], props: { field: 'oee', label: 'OEE', colours: OEE_COLOURS }, options: ['machine', 'ratio', 'label', 'colours'], style: ['text', 'background', 'border'] },
   tag: { label: 'PLC value', size: [6, 3], props: { label: 'PLC value', address: '', data_type: 'REAL', decimals: 1 }, options: ['machine', 'label', 'address', 'colours'], style: ['size', 'align', 'text', 'background', 'border'] },
   line: { label: 'Line graph', size: [12, 5], props: { field: 'oee', label: 'OEE by hour' }, options: ['machine', 'hourly', 'label', 'line'], style: ['text', 'background', 'border'] },
@@ -28,7 +30,8 @@ const PARTS = [['total', 'Total'], ['good', 'Good'], ['rejected', 'Rejected']]
 export const HOURLY = [...RATIOS, ...PARTS].map(([name, text]) => [name, `${text} by hour`])
 export const PIES = [['time', 'Time this shift'], ['parts', 'Good and rejected parts'], ['breakdown', 'Breakdown reasons'], ['reject', 'Reject reasons']]
 export const FIGURES = [...RATIOS, ...PARTS,
-  ['run_sec', 'Running time'], ['idle_sec', 'Idle time'], ['breakdown_sec', 'Breakdown time'],
+  ['target', 'Target this shift'], ['expected', 'Target up to now'], ['ahead', 'Ahead or behind'],
+  ['run_sec', 'Running time'], ['idle_sec', 'Idle time'], ['stopped_sec', 'Stopped time'], ['breakdown_sec', 'Breakdown time'],
   ['shutdown_sec', 'Shutdown time'], ['no_data_sec', 'No data time']]
 export const isRatio = (field) => RATIOS.some(([name]) => name === field)
 

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app.models import Plc, PlcStatus, ShiftSummary
+from app.repositories.planning_repository import PlanningRepository
 from app.repositories.plc_repository import PlcRepository
 from app.repositories.production_repository import ProductionRepository
 from app.repositories.settings_repository import SettingsRepository
@@ -10,7 +11,7 @@ from app.schemas.oee import (HourOut, LiveMachine, LiveOut, ReasonAmount, Recent
                              ShiftOut)
 
 from .oee_calculation import Figures, StatePeriod, calculate, timeline
-from .recorder import GRACE
+from .recorder import GRACE, stop_time
 from .settings_service import SHUTDOWN_REDUCES_OEE
 from .shift_calendar import ShiftRun, current_run, runs_on
 
@@ -18,6 +19,16 @@ COLLECTOR_TIMEOUT = timedelta(seconds=15)
 SUMMARY_DELAY = timedelta(minutes=1)
 SUMMARY_DAYS = 7
 RECENT_BREAKDOWNS = 10
+SAVED = ("planned_sec", "run_sec", "stopped_sec", "breakdown_sec", "shutdown_sec", "no_data_sec",
+         "ideal_sec", "total", "rejected")
+
+
+def _seconds(periods) -> float:
+    return sum((end - start).total_seconds() for start, end in periods)
+
+
+def _within(periods, start: datetime, end: datetime):
+    return [(max(a, start), min(b, end)) for a, b in periods if a < end and b > start]
 
 
 def _amounts(values: dict[str | None, float], unknown: str) -> list[ReasonAmount]:
@@ -32,6 +43,7 @@ class OeeService:
         self.production = ProductionRepository(session)
         self.settings = SettingsRepository(session)
         self.plcs = PlcRepository(session)
+        self.planning = PlanningRepository(session)
 
     def _states(self, plc_id: int, run: ShiftRun, now: datetime, status: PlcStatus | None) -> list[StatePeriod]:
         # If the collector has stopped, the last state is only known until its last reading.
@@ -62,7 +74,8 @@ class OeeService:
 
     def _machine(self, plc: Plc, status: PlcStatus | None, mapped: bool, run: ShiftRun | None,
                  now: datetime) -> LiveMachine:
-        machine = LiveMachine(id=plc.id, name=plc.name, state="no_data")
+        part = self.planning.running_part(plc.id)
+        machine = LiveMachine(id=plc.id, name=plc.name, state="no_data", part=part.number if part else None)
         if not mapped:
             machine.error = "The PLC addresses are not set up."
         elif status:
@@ -75,7 +88,12 @@ class OeeService:
         if run:
             states = self._states(plc.id, run, now, status)
             f = self.figures(plc.id, run, now, status, states)
-            machine.hourly = self._hourly(plc.id, run, now, states)
+            plan = self.planning.plan_for(plc.id, run.date, run.start_time)
+            machine.hourly = self._hourly(plc.id, run, now, states, plan.quantity if plan else None)
+            if plan:
+                done = _seconds(run.working_periods(min(now, run.end))) / _seconds(run.working_periods(run.end))
+                machine.target, machine.expected = plan.quantity, round(plan.quantity * done)
+                machine.ahead = f.good - machine.expected
             machine.recent_breakdowns = [
                 RecentBreakdown(start=s.start.astimezone(), seconds=(s.end - s.start).total_seconds(),
                                 ongoing=machine.state == "breakdown" and s is states[-1], reason=s.reason)
@@ -84,30 +102,39 @@ class OeeService:
             rejects = self.production.rejects_by_reason(plc.id, run.start, run.end)
             rejects[None] = rejects.get(None, 0) + max(0, f.rejected - sum(rejects.values()))
             for name in ("oee", "availability", "performance", "quality", "total", "good", "rejected",
-                         "run_sec", "idle_sec", "breakdown_sec", "shutdown_sec", "no_data_sec"):
+                         "run_sec", "idle_sec", "stopped_sec", "breakdown_sec", "shutdown_sec", "no_data_sec"):
                 setattr(machine, name, getattr(f, name))
             machine.reject_reasons = _amounts(rejects, "No reason given")
             machine.breakdown_reasons = _amounts(f.breakdown_reasons, "No reason given")
         return machine
 
-    def _hourly(self, plc_id: int, run: ShiftRun, now: datetime, states: list[StatePeriod]) -> list[HourOut]:
+    def _hourly(self, plc_id: int, run: ShiftRun, now: datetime, states: list[StatePeriod],
+                target: int | None) -> list[HourOut]:
         """Figures for each hour of the shift so far."""
         until, hour = min(now, run.end), timedelta(hours=1)
         counts = self.production.counts(plc_id, run.start, run.end)
         rejects = self.production.reject_times(plc_id, run.start, run.end)
         working, reduces = run.working_periods(until), self.settings.value(SHUTDOWN_REDUCES_OEE, True)
+        planned = run.working_periods(run.end)
         result, start = [], run.start
         while start < until:
             end = start + hour
             f = calculate(
-                [(max(a, start), min(b, end)) for a, b in working if a < end and b > start],
+                _within(working, start, end),
                 [s for s in states if s.start < end and s.end > start],
                 [c for c in counts if start <= c.minute < end],
                 sum(quantity for at, quantity in rejects if start <= at < end), reduces)
-            result.append(HourOut(start=start.astimezone(), **{
-                name: getattr(f, name) for name in HourOut.model_fields if name != "start"}))
+            share = _seconds(_within(planned, start, end)) / _seconds(planned)
+            result.append(HourOut(start=start.astimezone(), target=None if target is None else target * share, **{
+                name: getattr(f, name) for name in HourOut.model_fields if name not in ("start", "target")}))
             start = end
         return result
+
+    def update_summary(self, summary: ShiftSummary, run: ShiftRun, now: datetime) -> None:
+        """Work out a closed shift again after an operator changed what happened in it."""
+        f = self.figures(summary.plc_id, run, now, self.production.status(summary.plc_id))
+        for name in SAVED:
+            setattr(summary, name, getattr(f, name))
 
     def close_finished_shifts(self, now: datetime) -> int:
         """Save the totals of shifts that have ended. Safe to call again."""
@@ -115,6 +142,7 @@ class OeeService:
         first = today - timedelta(days=SUMMARY_DAYS)
         done, schedules = self.production.summary_keys(first), self.settings.schedules()
         statuses, added = self.production.statuses(), 0
+        count_only = self.plcs.count_only_ids()
         for day in (first + timedelta(days=n) for n in range(SUMMARY_DAYS + 1)):
             for run in runs_on(schedules, day):
                 if run.end + SUMMARY_DELAY > now:
@@ -123,14 +151,15 @@ class OeeService:
                     status = statuses.get(plc.id)
                     if (plc.id, run.shift_id, run.date) in done or status is None:
                         continue
+                    if plc.id in count_only and now < run.end + SUMMARY_DELAY + stop_time(
+                            plc.stop_after_sec, status.ideal_cycle_sec):
+                        continue  # a stop at the end of the shift is only noticed later
                     f = self.figures(plc.id, run, now, status)
                     if not (f.planned_sec or f.shutdown_sec or f.total):
                         continue  # nothing was recorded in this shift
                     self.production.add(ShiftSummary(
                         plc_id=plc.id, shift_id=run.shift_id, shift_date=run.date,
-                        **{n: getattr(f, n) for n in (
-                            "planned_sec", "run_sec", "breakdown_sec", "shutdown_sec", "no_data_sec",
-                            "ideal_sec", "total", "rejected")}))
+                        **{n: getattr(f, n) for n in SAVED}))
                     added += 1
         self.session.commit()
         return added

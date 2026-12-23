@@ -13,6 +13,7 @@ class OperatorMachine(BaseModel):
     name: str
     state: str
     missing_reasons: int
+    part: str | None
 
 
 class ReasonChoice(BaseModel):
@@ -21,8 +22,15 @@ class ReasonChoice(BaseModel):
     text: str
 
 
+class PartChoice(BaseModel):
+    id: int
+    number: str
+    ideal_cycle_sec: float
+
+
 class Breakdown(BaseModel):
     id: int
+    state: str  # "breakdown", or "stopped" until someone says why
     started_at: datetime
     ended_at: datetime | None
     reason_id: int | None
@@ -47,6 +55,11 @@ class OperatorShift(BaseModel):
     rejects_by_operator: bool = False
     reject_reasons: list[ReasonChoice] = []
     reject_entries: list[RejectEntry] = []
+    parts: list[PartChoice] = []
+    part_id: int | None = None  # running now
+    part: str | None = None
+    planned_part_id: int | None = None
+    target: int | None = None
     total: int = 0
     rejected: int = 0  # counted by the PLC, or entered here if that is more
     explained: int = 0  # entered here with a reason

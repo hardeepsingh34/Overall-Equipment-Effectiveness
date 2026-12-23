@@ -39,6 +39,7 @@ class Figures:
     planned_sec: float = 0
     run_sec: float = 0
     idle_sec: float = 0
+    stopped_sec: float = 0
     breakdown_sec: float = 0
     shutdown_sec: float = 0
     no_data_sec: float = 0
@@ -116,14 +117,14 @@ def calculate(working: list[Period], states: Iterable[StatePeriod], counts: Iter
         seconds = sum(_overlap(period, (state.start, state.end)) for period in working)
         if state.state == "running":
             result.run_sec += seconds
-        elif state.state in ("idle", "breakdown", "shutdown"):
+        elif state.state in ("idle", "stopped", "breakdown", "shutdown"):
             name = f"{state.state}_sec"
             setattr(result, name, getattr(result, name) + seconds)
         if state.state == "breakdown" and seconds:
             reasons = result.breakdown_reasons
             reasons[state.reason] = reasons.get(state.reason, 0) + seconds
 
-    known = result.run_sec + result.idle_sec + result.breakdown_sec + result.shutdown_sec
+    known = result.run_sec + result.idle_sec + result.stopped_sec + result.breakdown_sec + result.shutdown_sec
     length = sum((end - start).total_seconds() for start, end in working)
     result.no_data_sec = max(0.0, length - known)
     result.planned_sec = known if shutdown_reduces_oee else known - result.shutdown_sec

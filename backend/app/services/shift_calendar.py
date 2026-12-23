@@ -25,6 +25,11 @@ class ShiftRun:
     end: datetime
     breaks: tuple[Period, ...]
 
+    @property
+    def start_time(self) -> time:
+        """Clock time in the plant. Together with the date, it identifies the shift in a plan."""
+        return self.start.astimezone().time()
+
     def working_periods(self, until: datetime) -> list[Period]:
         """The shift up to a moment, without its breaks."""
         periods, start = [], self.start

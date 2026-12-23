@@ -1,9 +1,9 @@
 from datetime import date, datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import and_, select, text
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Plc, Shift, ShiftSummary
+from app.models import Plc, ProductionPlan, Shift, ShiftSummary
 
 # Windows are (plc, start, end) periods: the working time of the shifts in a report.
 _WINDOWS = """unnest(CAST(:plcs AS integer[]), CAST(:starts AS timestamptz[]),
@@ -21,9 +21,12 @@ class ReportRepository:
         self.session = session
 
     def summaries(self, first: date, last: date, plc_id: int | None):
-        """Rows of (summary, shift, machine name), oldest first."""
-        query = (select(ShiftSummary, Shift, Plc.name)
+        """Rows of (summary, shift, machine name, planned quantity), oldest first."""
+        query = (select(ShiftSummary, Shift, Plc.name, ProductionPlan.quantity)
                  .join(Shift, Shift.id == ShiftSummary.shift_id).join(Plc, Plc.id == ShiftSummary.plc_id)
+                 .outerjoin(ProductionPlan, and_(ProductionPlan.plc_id == ShiftSummary.plc_id,
+                                                 ProductionPlan.plan_date == ShiftSummary.shift_date,
+                                                 ProductionPlan.shift_start == Shift.start_time))
                  .where(ShiftSummary.shift_date.between(first, last))
                  .options(selectinload(Shift.breaks))
                  .order_by(ShiftSummary.shift_date, Shift.start_time, Plc.display_order, Plc.id))

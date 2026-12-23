@@ -4,7 +4,9 @@ from fastapi import APIRouter
 
 from app.schemas.operator import (BreakdownReason, OperatorMachine, OperatorShift, RejectIn,
                                   ShiftChoice)
+from app.schemas.planning import PartChange
 from app.services.operator_service import OperatorService
+from app.services.planning_service import PlanningService
 
 from .dependencies import CurrentUser, SessionDep
 
@@ -19,6 +21,11 @@ def machines(_: CurrentUser, session: SessionDep):
 @router.get("/machines/{plc_id}", response_model=OperatorShift)
 def machine_shift(plc_id: int, _: CurrentUser, session: SessionDep, shift: ShiftChoice = "current"):
     return OperatorService(session).shift(plc_id, shift, datetime.now(UTC))
+
+
+@router.put("/machines/{plc_id}/part", status_code=204)
+def set_part(plc_id: int, body: PartChange, user: CurrentUser, session: SessionDep):
+    PlanningService(session).set_running_part(plc_id, body.part_id, user, datetime.now(UTC))
 
 
 @router.put("/breakdowns/{breakdown_id}", status_code=204)

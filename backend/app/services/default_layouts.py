@@ -19,7 +19,8 @@ def _layout(rows: int, components: list[tuple]) -> dict:
 def machine_layout() -> dict:
     m = {"machine": None}
     return _layout(14, [
-        ("name", 0, 0, 12, 2, m),
+        ("name", 0, 0, 7, 2, m),
+        ("part", 7, 0, 5, 2, m),
         ("shift", 12, 0, 7, 2, {}),
         ("clock", 19, 0, 5, 2, {}),
         ("status", 0, 2, 13, 4, m),
@@ -27,8 +28,7 @@ def machine_layout() -> dict:
         ("meter", 0, 6, 8, 2, {**m, "field": "availability", "label": "Availability"}),
         ("meter", 8, 6, 8, 2, {**m, "field": "performance", "label": "Performance"}),
         ("meter", 16, 6, 8, 2, {**m, "field": "quality", "label": "Quality"}),
-        ("value", 0, 8, 5, 4, {**m, "field": "total", "label": "Total"}),
-        ("value", 5, 8, 5, 4, {**m, "field": "good", "label": "Good"}),
+        ("target", 0, 8, 10, 4, {**m, "label": "Target and good parts"}),
         ("value", 10, 8, 4, 4, {**m, "field": "rejected", "label": "Rejected"}),
         ("reasons", 14, 8, 10, 4, {**m, "kind": "reject", "label": "Reject reasons"}),
         ("timeline", 0, 12, 24, 2, m),

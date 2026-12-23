@@ -12,8 +12,8 @@ from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException
 
 from app.controllers import (auth_controller, display_controller, image_controller, oee_controller,
-                             operator_controller, plc_controller, report_controller,
-                             settings_controller, system_controller, user_controller)
+                             operator_controller, planning_controller, plc_controller,
+                             report_controller, settings_controller, system_controller, user_controller)
 from app.core.config import FRONTEND_DIST
 from app.core.errors import AppError
 from app.websocket import live
@@ -61,7 +61,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(AppError, app_error)
     app.add_exception_handler(OperationalError, database_error)
     for controller in (auth_controller, display_controller, image_controller, oee_controller, operator_controller,
-                       plc_controller, report_controller, settings_controller, system_controller,
+                       planning_controller, plc_controller, report_controller, settings_controller, system_controller,
                        user_controller, live):
         app.include_router(controller.router)
     if FRONTEND_DIST.is_dir():

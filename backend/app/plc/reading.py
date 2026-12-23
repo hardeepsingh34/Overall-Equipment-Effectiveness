@@ -22,7 +22,7 @@ class Tag:
 
 @dataclass(frozen=True)
 class Reading:
-    state: str
+    state: str | None  # None: this line sends no status, only a count
     counters: dict[str, int]  # total_count, reject_count, reject_reason_1 ...
     breakdown_code: int = 0
     ideal_cycle_sec: float | None = None
@@ -84,8 +84,8 @@ def _state(values: dict) -> str:
     return "idle"
 
 
-def to_reading(values: dict) -> Reading:
-    state = _state(values)
+def to_reading(values: dict, count_only: bool = False) -> Reading:
+    state = None if count_only else _state(values)
     if "total_count" not in values:
         raise PlcError("The total count could not be read. Check its address.")
     names = ["total_count", "reject_count", *(f"reject_reason_{n}" for n in range(1, REJECT_REASONS + 1))]

@@ -7,7 +7,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from .base import Base, one_of
 
 # "no_data" covers times when the PLC could not be read or this PC was off.
-MACHINE_STATES = ("running", "idle", "breakdown", "shutdown", "no_data")
+# "stopped" is a line that only sends a count and has made no parts for a while.
+MACHINE_STATES = ("running", "idle", "stopped", "breakdown", "shutdown", "no_data")
 
 
 class MachineStateLog(Base):
@@ -75,6 +76,7 @@ class ShiftSummary(Base):
     # depending on the setting that day, shutdowns.
     planned_sec: Mapped[float]
     run_sec: Mapped[float]
+    stopped_sec: Mapped[float] = mapped_column(server_default="0")
     breakdown_sec: Mapped[float]
     shutdown_sec: Mapped[float]
     no_data_sec: Mapped[float]
@@ -91,6 +93,7 @@ class PlcStatus(Base):
     plc_id: Mapped[int] = mapped_column(ForeignKey("plcs.id", ondelete="CASCADE"), primary_key=True)
     updated_at: Mapped[datetime]  # last attempt
     last_seen_at: Mapped[datetime | None]  # last good reading
+    last_part_at: Mapped[datetime | None]  # only for lines that send no status
     error: Mapped[str | None] = mapped_column(String(300))
     # Counters are compared with the next reading. They only apply to the same addresses.
     source_key: Mapped[str | None] = mapped_column(String(64))

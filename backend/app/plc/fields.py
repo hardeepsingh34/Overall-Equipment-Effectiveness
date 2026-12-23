@@ -17,7 +17,7 @@ class Field:
 
 
 _ALL = [
-    Field("status", "Status code", WHOLE, "1 running, 2 idle, 3 breakdown, 4 shutdown"),
+    Field("status", "Status code", WHOLE, "1 running, 2 idle, 3 breakdown, 4 shutdown. Leave empty for a line that only sends a count"),
     Field("running", "Running signal", BIT, "Use these signals if there is no status code"),
     Field("breakdown", "Breakdown signal", BIT),
     Field("shutdown", "Shutdown signal", BIT),
@@ -34,13 +34,18 @@ FIELDS = {f.name: f for f in _ALL}
 SIGNALS = {"running", "breakdown", "shutdown"}
 
 
+def count_only(names) -> bool:
+    """A line without a status. It counts as running while parts arrive."""
+    return not {"status", "running"} & set(names)
+
+
 def check_fields(names: set[str]) -> None:
     """Raise ValueError if the chosen fields cannot give an OEE."""
     if not names:
         return  # an empty mapping is allowed: the PLC is not set up yet
     if "status" in names and names & SIGNALS:
         raise ValueError("Use either the status code or the separate signals, not both.")
-    if not names & {"status", "running"}:
-        raise ValueError("Add an address for the status code or the running signal.")
+    if names & SIGNALS and "running" not in names:
+        raise ValueError("Add an address for the running signal too.")
     if "total_count" not in names:
         raise ValueError("Add an address for the total count.")

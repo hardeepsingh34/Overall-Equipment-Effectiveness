@@ -102,6 +102,10 @@ thead th { font-size: 13px; font-weight: 400; color: var(--muted); }
 .reasons input { width: 100%; min-width: 180px; }
 .off td { opacity: 0.6; }
 .left { justify-content: flex-start; }
+.plan th small { display: block; font-weight: 400; }
+.plan td { min-width: 150px; }
+.plan td input, .plan td select { width: 100%; }
+.plan td input { margin-bottom: 6px; }
 .pick { color: inherit; text-decoration: none; }
 .pick strong { font-size: 18px; }
 .pick:hover { border-color: var(--accent); }

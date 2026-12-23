@@ -6,7 +6,7 @@ import Notice from '../common/Notice.jsx'
 
 export const NEW_PLC = {
   name: '', ip_address: '', port: 102, rack: 0, slot: 1, enabled: true, display_order: 0,
-  ideal_cycle_sec: null, breakdown_reason_source: 'plc', reject_reason_source: 'plc',
+  ideal_cycle_sec: null, stop_after_sec: 60, breakdown_reason_source: 'plc', reject_reason_source: 'plc',
 }
 
 function readForm(form) {
@@ -17,6 +17,7 @@ function readForm(form) {
     port: number('port'), rack: number('rack'), slot: number('slot'),
     display_order: number('display_order'), enabled: v.has('enabled'),
     ideal_cycle_sec: v.get('ideal_cycle_sec') ? number('ideal_cycle_sec') : null,
+    stop_after_sec: number('stop_after_sec'),
     breakdown_reason_source: v.get('breakdown_reason_source'),
     reject_reason_source: v.get('reject_reason_source'),
   }
@@ -59,7 +60,9 @@ export default function PlcForm({ plc, submitLabel, onSubmit, onCancel }) {
         <Field label="Machine name" name="name" defaultValue={plc.name} maxLength={80} placeholder="Machine 1" />
         <Field label="IP address" name="ip_address" defaultValue={plc.ip_address} placeholder="192.168.0.11" />
         <Field label="Ideal cycle time (seconds per part)" name="ideal_cycle_sec" type="number" min="0.001"
-          step="any" required={false} defaultValue={plc.ideal_cycle_sec ?? ''} hint="Leave empty if the PLC sends it" />
+          step="any" required={false} defaultValue={plc.ideal_cycle_sec ?? ''} hint="Used when no part is chosen. Leave empty if the PLC sends it" />
+        <Field label="Stopped after (seconds without a part)" name="stop_after_sec" type="number" min="5" max="3600"
+          defaultValue={plc.stop_after_sec} hint="Only for a line that sends no status. Slow parts always get two cycles" />
         <Field label="Position on the combined screen" name="display_order" type="number" min="0" max="1000"
           defaultValue={plc.display_order} />
         <SourceField label="Breakdown reasons" name="breakdown_reason_source" value={plc.breakdown_reason_source} />

@@ -12,7 +12,7 @@ export default function BreakdownItem({ breakdown: b, reasons, onChanged }) {
   return (
     <div className="entry">
       <div className="row spread">
-        <span><strong>{b.reason ?? 'No reason yet'}</strong><br />
+        <span><strong>{b.reason ?? (b.state === 'stopped' ? 'Stopped, no reason yet' : 'No reason yet')}</strong><br />
           <span className="muted">{clock(b.started_at)}, {b.ended_at ? duration(seconds) : `still stopped after ${duration(seconds)}`}</span></span>
         {b.editable && b.reason && <button onClick={() => setChoosing(!choosing)}>{choosing ? 'Cancel' : 'Change'}</button>}
       </div>

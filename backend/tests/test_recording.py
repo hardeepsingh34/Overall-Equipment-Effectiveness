@@ -7,7 +7,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core.database import get_engine
-from app.models import (Dashboard, DashboardVersion, MachineStateLog, Plc, PlcStatus, ProductionCount, ReasonCode, RejectLog, Shift,
+from app.models import (Dashboard, DashboardVersion, MachineStateLog, Part, PartRun, Plc, PlcStatus, ProductionCount,
+                        ProductionPlan, ReasonCode, RejectLog, Shift,
                         ShiftSchedule, ShiftSummary, TagMapping)
 from app.plc import oee_db
 from app.plc.address import Address
@@ -257,3 +258,93 @@ def test_figures_for_each_hour(session, plc):
     assert (first.availability, first.performance, first.quality) == pytest.approx((0.75, 0.75, 0.8))
     assert first.oee == pytest.approx(0.45) and (first.good, first.rejected) == (80, 20)
     assert (second.availability, second.performance, second.quality) == pytest.approx((1, 0.5, 0.9))
+
+
+# Lines that send a count but no status
+
+def count_line(session, plc, stop_after=30):
+    m = Machine(session, plc)
+    m.recorder.rules = RecordingRules("a", 4, stop_after_sec=stop_after)
+    return m
+
+
+def test_a_line_without_parts_is_stopped_since_its_last_part(session, plc):
+    m = count_line(session, plc)
+    m.run(10, None, total_count=0)
+    m.run(1, None, total_count=1)  # at 10 s
+    m.run(29, None)
+    assert m.states() == [("running", 0, None)]
+    m.run(60, None)
+    assert m.states() == [("running", 0, 10), ("stopped", 10, None)]
+    m.run(1, None, total_count=1)  # at 100 s, after one 4 s cycle
+    assert m.states() == [("running", 0, 10), ("stopped", 10, 96), ("running", 96, None)]
+    assert m.made() == (2, 0)
+
+
+def test_slow_parts_do_not_look_like_a_stop(session, plc):
+    part = Part(number="Big", ideal_cycle_sec=100)
+    session.add(part)
+    session.flush()
+    session.add(PartRun(plc_id=plc.id, part_id=part.id, started_at=START))
+    session.commit()
+    m = count_line(session, plc)
+    m.run(1, None)
+    m.run(150, None)
+    assert m.states() == [("running", 0, None)]
+    m.run(1, None, total_count=1)
+    assert session.scalars(select(ProductionCount.ideal_sec)).all() == [100]  # the part's cycle time
+
+
+def test_line_that_never_ran_and_a_lost_connection(session, plc):
+    m = count_line(session, plc)
+    m.run(40, None)
+    assert m.states() == [("stopped", 0, None)]
+    m.now += timedelta(minutes=5)
+    m.run(3, None)  # still the same count, so still stopped
+    assert [s[0] for s in m.states()] == ["stopped", "no_data", "stopped"]
+    m.now += timedelta(minutes=5)
+    m.run(3, None, total_count=1)
+    assert [s[0] for s in m.states()] == ["stopped", "no_data", "stopped", "no_data", "running"]
+
+
+def test_explained_stop_stays_a_breakdown_until_parts_arrive(session, plc):
+    m = count_line(session, plc)
+    m.run(40, None)
+    reason = ReasonCode(kind="breakdown", code=1, text="Belt")
+    session.add(reason)
+    session.flush()
+    row = session.scalar(select(MachineStateLog))
+    row.state, row.reason_code_id = "breakdown", reason.id
+    session.commit()
+    m.run(20, None)
+    assert m.states() == [("breakdown", 0, None)]
+    m.run(1, None, total_count=1)
+    assert m.states() == [("breakdown", 0, 56), ("running", 56, None)]
+
+
+def test_count_only_shift_closes_after_the_last_stop_is_known(session, plc):
+    session.add(TagMapping(plc_id=plc.id, field="total_count", db_number=1, byte_offset=0, data_type="DINT"))
+    end = START + timedelta(hours=8)
+    plc.stop_after_sec = 600
+    session.add_all([
+        MachineStateLog(plc_id=plc.id, state="stopped", started_at=START, ended_at=end + timedelta(hours=1)),
+        PlcStatus(plc_id=plc.id, updated_at=end, last_seen_at=end + timedelta(hours=1))])
+    session.commit()
+    service = OeeService(session)
+    assert service.close_finished_shifts(end + timedelta(minutes=5)) == 0
+    assert service.close_finished_shifts(end + timedelta(minutes=12)) == 1
+    row = session.scalar(select(ShiftSummary))
+    assert (row.stopped_sec, row.planned_sec, row.run_sec) == (8 * 3600, 8 * 3600, 0)
+
+
+def test_target_and_expected_parts(session, plc):
+    now = START + timedelta(hours=2)
+    session.add_all([
+        ProductionPlan(plc_id=plc.id, plan_date=START.date(), shift_start=time(8), quantity=800),
+        MachineStateLog(plc_id=plc.id, state="running", started_at=START),
+        ProductionCount(plc_id=plc.id, minute=START, total=160, rejected=10),
+        PlcStatus(plc_id=plc.id, updated_at=now, last_seen_at=now)])
+    session.commit()
+    m = OeeService(session).live(now).machines[0]
+    assert (m.target, m.expected, m.good, m.ahead) == (800, 200, 150, -50)
+    assert [h.target for h in m.hourly] == pytest.approx([100, 100])

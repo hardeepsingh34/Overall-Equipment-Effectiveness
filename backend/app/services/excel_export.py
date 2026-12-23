@@ -11,13 +11,15 @@ from app.schemas.report import BreakdownRow, Report, Totals
 PERCENT, COUNT, MINUTES, DAY, MOMENT = "0.0%", "#,##0", "#,##0.0", "dd-mm-yyyy", "dd-mm-yyyy hh:mm"
 _FIGURES = [("OEE", PERCENT), ("Availability", PERCENT), ("Performance", PERCENT), ("Quality", PERCENT),
             ("Total parts", COUNT), ("Good parts", COUNT), ("Rejected", COUNT),
-            ("Planned (min)", MINUTES), ("Running (min)", MINUTES), ("Breakdown (min)", MINUTES),
+            ("Target", COUNT), ("Target reached", PERCENT),
+            ("Planned (min)", MINUTES), ("Running (min)", MINUTES), ("Stopped (min)", MINUTES),
+            ("Breakdown (min)", MINUTES),
             ("Shutdown (min)", MINUTES), ("No data (min)", MINUTES)]
 
 
 def _figures(t: Totals) -> list:
-    return [t.oee, t.availability, t.performance, t.quality, t.total, t.good, t.rejected,
-            *(seconds / 60 for seconds in (t.planned_sec, t.run_sec, t.breakdown_sec, t.shutdown_sec,
+    return [t.oee, t.availability, t.performance, t.quality, t.total, t.good, t.rejected, t.target, t.attainment,
+            *(seconds / 60 for seconds in (t.planned_sec, t.run_sec, t.stopped_sec, t.breakdown_sec, t.shutdown_sec,
                                            t.no_data_sec))]
 
 

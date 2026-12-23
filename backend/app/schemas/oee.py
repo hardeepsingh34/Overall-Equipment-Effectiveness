@@ -16,6 +16,7 @@ class ReasonAmount(BaseModel):
 
 class HourOut(BaseModel):
     start: datetime
+    target: float | None = None  # good parts planned for the whole hour
     total: int
     good: int
     rejected: int
@@ -48,6 +49,11 @@ class LiveMachine(BaseModel):
     rejected: int | None = None
     run_sec: float = 0
     idle_sec: float = 0
+    stopped_sec: float = 0
+    part: str | None = None  # the part running now
+    target: int | None = None  # good parts planned for the whole shift
+    expected: int | None = None  # good parts planned up to now
+    ahead: int | None = None  # good parts compared with that; below 0 means behind
     breakdown_sec: float = 0
     shutdown_sec: float = 0
     no_data_sec: float = 0

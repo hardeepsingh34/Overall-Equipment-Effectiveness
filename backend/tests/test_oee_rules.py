@@ -154,6 +154,7 @@ def test_readings():
     assert to_reading({"status": 3, "total_count": 5, "breakdown_reason": 2}).breakdown_code == 2
     assert to_reading({"running": True, "breakdown": True, "total_count": 5}).state == "breakdown"
     assert to_reading({"running": False, "total_count": 5}).state == "idle"
+    assert to_reading({"total_count": 5}, count_only=True).state is None
     for bad in ({"status": 9, "total_count": 1}, {"status": 1}, {"total_count": 1}):
         with pytest.raises(PlcError):
             to_reading(bad)
