@@ -1,0 +1,21 @@
+/* For LED screens. Avoids grid, flex gaps and newer CSS that old built-in browsers lack. */
+.led-page { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; background: #0b0b0b;
+  color: #ffffff; font-family: 'Segoe UI', Roboto, Arial, sans-serif; cursor: none; }
+.led-screen { position: relative; overflow: hidden; }
+.led-box { position: absolute; overflow: hidden; box-sizing: border-box; border-radius: 6px; }
+.led-full, .led-fill, .led-tile { width: 100%; height: 100%; }
+.led-fill, .led-tile { border-radius: 6px; position: relative; overflow: hidden; }
+.led-tile { background: #1c1c1c; background: var(--led-tile, #1c1c1c); }
+.led-middle { position: absolute; top: 50%; left: 4%; right: 4%; transform: translateY(-50%); }
+.led-line { position: absolute; top: 50%; left: 0; right: 0; left: var(--led-pad, 0); right: var(--led-pad, 0);
+  transform: translateY(-50%); white-space: nowrap;
+  line-height: 1.2; }
+.led-right { text-align: right; }
+.led-muted { color: #b8b8b8; color: var(--led-muted, #b8b8b8); }
+.led-track { background: #333333; border-radius: 4px; overflow: hidden; }
+.led-row { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.led-row strong { float: right; margin-left: 0.6em; }
+.led-key { display: inline-block; border-radius: 2px; }
+.led-wait { position: absolute; top: 45%; width: 100%; text-align: center; font-size: 4vh; color: #b8b8b8; }
+.led-alert { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.5vh; text-align: center; font-size: 4vh;
+  font-weight: 700; background: #fbb315; color: #0b0b0b; }

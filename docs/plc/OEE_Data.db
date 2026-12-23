@@ -1,0 +1,20 @@
+DATA_BLOCK "OEE_Data"
+{ S7_Optimized_Access := 'FALSE' }
+VERSION : 0.1
+NON_RETAIN
+   STRUCT 
+      Identification : Word := 16#0EE1;   // Do not change. Lets the app recognise this block
+      Status : Int;   // 1 = running, 2 = idle, 3 = breakdown, 4 = shutdown
+      BreakdownReason : Int;   // Reason code during a breakdown, otherwise 0
+      TotalCount : DInt;   // All parts made, good and rejected
+      RejectCount : DInt;   // Rejected parts
+      RejectByReason : Array[1..10] of DInt;   // Rejected parts for reasons 1 to 10
+      Heartbeat : Int;   // Must change every second
+      IdealCycleTime : Real;   // Fastest time for one part, in seconds
+   END_STRUCT;
+
+
+BEGIN
+
+END_DATA_BLOCK
+

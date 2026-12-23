@@ -1,0 +1,130 @@
+from datetime import datetime, timedelta
+
+from sqlalchemy.orm import Session
+
+from app.models import Plc, PlcStatus, ShiftSummary
+from app.repositories.plc_repository import PlcRepository
+from app.repositories.production_repository import ProductionRepository
+from app.repositories.settings_repository import SettingsRepository
+from app.schemas.oee import (HourCount, LiveMachine, LiveOut, ReasonAmount, RecentBreakdown,
+                             ShiftOut)
+
+from .oee_calculation import Figures, StatePeriod, calculate, timeline
+from .recorder import GRACE
+from .settings_service import SHUTDOWN_REDUCES_OEE
+from .shift_calendar import ShiftRun, current_run, runs_on
+
+COLLECTOR_TIMEOUT = timedelta(seconds=15)
+SUMMARY_DELAY = timedelta(minutes=1)
+SUMMARY_DAYS = 7
+RECENT_BREAKDOWNS = 10
+
+
+def _amounts(values: dict[str | None, float], unknown: str) -> list[ReasonAmount]:
+    """Largest first, with an entry for whatever has no reason."""
+    return [ReasonAmount(reason=name or unknown, amount=amount)
+            for name, amount in sorted(values.items(), key=lambda v: -v[1]) if amount > 0]
+
+
+class OeeService:
+    def __init__(self, session: Session):
+        self.session = session
+        self.production = ProductionRepository(session)
+        self.settings = SettingsRepository(session)
+        self.plcs = PlcRepository(session)
+
+    def _states(self, plc_id: int, run: ShiftRun, now: datetime, status: PlcStatus | None) -> list[StatePeriod]:
+        # If the collector has stopped, the last state is only known until its last reading.
+        seen = status.last_seen_at if status else None
+        known_until = now if seen and now - seen <= GRACE else seen or run.start
+        return [StatePeriod(state, start, end or max(start, known_until), reason)
+                for state, start, end, reason in self.production.states(plc_id, run.start, min(now, run.end))]
+
+    def figures(self, plc_id: int, run: ShiftRun, now: datetime, status: PlcStatus | None,
+                states: list[StatePeriod] | None = None) -> Figures:
+        if states is None:
+            states = self._states(plc_id, run, now, status)
+        rejects = self.production.rejects_by_reason(plc_id, run.start, run.end)
+        return calculate(run.working_periods(min(now, run.end)), states,
+                         self.production.counts(plc_id, run.start, run.end), sum(rejects.values()),
+                         self.settings.value(SHUTDOWN_REDUCES_OEE, True))
+
+    def live(self, now: datetime) -> LiveOut:
+        run = current_run(self.settings.schedules(), now)
+        statuses, mapped = self.production.statuses(), self.plcs.mapped_ids()
+        plcs = [p for p in self.plcs.all() if p.enabled]
+        watched = [statuses.get(p.id) for p in plcs if p.id in mapped]
+        return LiveOut(
+            time=now, shift=ShiftOut(name=run.name, start=run.start, end=run.end) if run else None,
+            collector_running=not watched or any(
+                s and now - s.updated_at < COLLECTOR_TIMEOUT for s in watched),
+            machines=[self._machine(p, statuses.get(p.id), p.id in mapped, run, now) for p in plcs])
+
+    def _machine(self, plc: Plc, status: PlcStatus | None, mapped: bool, run: ShiftRun | None,
+                 now: datetime) -> LiveMachine:
+        machine = LiveMachine(id=plc.id, name=plc.name, state="no_data")
+        if not mapped:
+            machine.error = "The PLC addresses are not set up."
+        elif status:
+            machine.error = status.error
+            machine.since = status.last_seen_at
+            if status.last_seen_at and now - status.last_seen_at <= GRACE:
+                for state, since, _, reason in self.production.states(plc.id, now, now + GRACE):
+                    machine.state, machine.since, machine.reason = state, since, reason
+                machine.tags = status.extras or {}
+        if run:
+            states = self._states(plc.id, run, now, status)
+            f = self.figures(plc.id, run, now, status, states)
+            machine.hourly = self._hourly(plc.id, run, now)
+            machine.recent_breakdowns = [
+                RecentBreakdown(start=s.start.astimezone(), seconds=(s.end - s.start).total_seconds(),
+                                ongoing=machine.state == "breakdown" and s is states[-1], reason=s.reason)
+                for s in reversed(states) if s.state == "breakdown"][:RECENT_BREAKDOWNS]
+            machine.timeline = timeline(states, run.start, run.end, now)
+            rejects = self.production.rejects_by_reason(plc.id, run.start, run.end)
+            rejects[None] = rejects.get(None, 0) + max(0, f.rejected - sum(rejects.values()))
+            for name in ("oee", "availability", "performance", "quality", "total", "good", "rejected",
+                         "run_sec", "idle_sec", "breakdown_sec", "shutdown_sec", "no_data_sec"):
+                setattr(machine, name, getattr(f, name))
+            machine.reject_reasons = _amounts(rejects, "No reason given")
+            machine.breakdown_reasons = _amounts(f.breakdown_reasons, "No reason given")
+        return machine
+
+    def _hourly(self, plc_id: int, run: ShiftRun, now: datetime) -> list[HourCount]:
+        """Parts made in each hour of the shift so far."""
+        hour = timedelta(hours=1)
+        hours = [HourCount(start=(run.start + n * hour).astimezone(), total=0, rejected=0)
+                 for n in range(int((min(now, run.end) - run.start) / hour) + 1)
+                 if run.start + n * hour < run.end]
+        for row in self.production.counts(plc_id, run.start, run.end):
+            index = int((row.minute - run.start) / hour)
+            if index < len(hours):
+                hours[index].total += row.total
+                hours[index].rejected += row.rejected
+        return hours
+
+    def close_finished_shifts(self, now: datetime) -> int:
+        """Save the totals of shifts that have ended. Safe to call again."""
+        today = now.astimezone().date()
+        first = today - timedelta(days=SUMMARY_DAYS)
+        done, schedules = self.production.summary_keys(first), self.settings.schedules()
+        statuses, added = self.production.statuses(), 0
+        for day in (first + timedelta(days=n) for n in range(SUMMARY_DAYS + 1)):
+            for run in runs_on(schedules, day):
+                if run.end + SUMMARY_DELAY > now:
+                    continue
+                for plc in self.plcs.all():
+                    status = statuses.get(plc.id)
+                    if (plc.id, run.shift_id, run.date) in done or status is None:
+                        continue
+                    f = self.figures(plc.id, run, now, status)
+                    if not (f.planned_sec or f.shutdown_sec or f.total):
+                        continue  # nothing was recorded in this shift
+                    self.production.add(ShiftSummary(
+                        plc_id=plc.id, shift_id=run.shift_id, shift_date=run.date,
+                        **{n: getattr(f, n) for n in (
+                            "planned_sec", "run_sec", "breakdown_sec", "shutdown_sec", "no_data_sec",
+                            "ideal_sec", "total", "rejected")}))
+                    added += 1
+        self.session.commit()
+        return added

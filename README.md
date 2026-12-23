@@ -1,0 +1,158 @@
+# OEE dashboard
+
+Reads four Siemens S7-1200 PLCs and shows their OEE on five LED screens: one per
+machine and one for all four. Python (FastAPI, snap7), PostgreSQL and React.
+
+## Progress
+
+- [x] Phase 1: structure, database, login, PLC simulator
+- [x] Phase 2: PLC scan, connection and field mapping
+- [x] Phase 3: OEE, shifts, breaks and reasons
+- [x] Phase 4: LED screens and operator page
+- [x] Phase 5: dashboard editor
+- [x] Phase 6: reports, Windows auto-start, backups
+- [ ] Testing on the real PLCs and LEDs: see `docs/site-test.md`
+
+## Set up (once)
+
+Needs Python 3.12 or later, Node.js and PostgreSQL. In PowerShell, from this folder:
+
+    npm --prefix frontend install
+    npm --prefix frontend run build
+    cd backend
+    python -m venv .venv
+    .venv\Scripts\python -m pip install -r requirements-dev.txt
+    .venv\Scripts\python -m app.cli setup
+
+Setup asks for your PostgreSQL `postgres` password, then for a new website password.
+It creates a database called `oee` with its own limited user `oee_app`, and saves the
+settings in `backend/.env`. That file holds passwords, so never commit it.
+
+## Run
+
+From the `backend` folder:
+
+    .venv\Scripts\python -m app.cli run        # website and collector: http://localhost:8000
+    .venv\Scripts\python -m simulator          # four pretend PLCs, in a second terminal
+
+After updating the code, first run `.venv\Scripts\python -m app.cli migrate`.
+
+The collector reads each PLC once a second and must keep running to record production.
+`app.cli serve` and `app.cli collect` start the website and the collector separately.
+
+The simulated PLCs are at 127.0.0.1 to 127.0.0.4, each with the OEE data in DB10.
+
+## Connect a PLC
+
+1. Open **PLCs** and scan the network, such as 192.168.0.0/24 (127.0.0.0/29 for the simulator).
+   A PLC that the scan misses can be added by IP address.
+2. Press **Add**, name the machine, and press **Test connection**.
+3. Fill in the addresses with **Search the PLC**, **Import from TIA Portal**, or by hand.
+4. Check the live values against the machine, then press **Save addresses**.
+
+## Connect the LED screens
+
+1. In `backend/.env`, change `OEE_HOST=127.0.0.1` to `OEE_HOST=0.0.0.0`, then restart the app.
+2. If Windows Firewall asks, allow Python on **private** networks only.
+3. Give this PC a fixed IP address, so the screen addresses never change.
+4. Open the address shown on the **Screens** page in each LED's browser. It needs no login.
+
+Anyone on the plant network can then open the screens and the login page. The site uses plain HTTP,
+so keep it on a trusted network and never open it to the internet.
+
+## Design the screens
+
+Open **Screens** and press **Edit design**. Drag a component to move it, pull its corner to resize it, and
+click it to change its data, colours and text size. **PLC value** shows any DB address you type.
+
+Changes are saved as a draft. The LED only changes when you press **Publish**. The last 20 earlier versions
+are kept, and can be loaded again. Deleting a component never stops data being recorded.
+
+A published design for the screen showing all machines does not change when a PLC is added later. Add the new
+machine by hand, or press **Use the default design**.
+
+## Operators
+
+Add operators on the **Users** page. They log in on a phone or PC, choose a machine, and pick the
+reason for each breakdown in this shift or the last one. They can enter rejects for machines whose
+reject reasons are set to come from the operator (PLC settings).
+
+## How OEE is calculated
+
+- Planned time = shift less breaks
+- Availability = running time / planned time
+- Performance = ideal cycle time x parts / running time
+- Quality = good parts / all parts
+- OEE = Availability x Performance x Quality
+
+- **No data:** time when a PLC cannot be read for more than 5 seconds, or this PC is off, is left out
+  of OEE and shown as "no data". Parts made in that time are not counted.
+- **Shutdowns** lower Availability, unless this is switched off on the Shifts page.
+- **Breaks:** parts made during a break count as parts, but not towards Performance.
+- **Finished shifts** are saved a minute after they end. Later changes to shifts or settings do not alter them.
+
+## Reports
+
+**Reports** covers finished shifts, for up to a year at a time, and downloads as Excel. Percentages for a period
+are worked out from its total times and parts. They are not averages of the daily percentages.
+
+## Start with Windows
+
+After setup, open PowerShell **as administrator** in this folder:
+
+    powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 -AllowScreens
+
+The app then starts with the PC, before anyone logs in, and restarts itself after a problem. `-AllowScreens` also
+opens the website's port in Windows Firewall, for the local private network only. Use `-Remove` to undo both.
+Turn off sleep in the Windows power settings: nothing is recorded while the PC sleeps.
+
+To restart the app, for example after changing `.env`:
+
+    Stop-ScheduledTask 'OEE dashboard'; Start-ScheduledTask 'OEE dashboard'
+
+Messages and errors are saved in `backend/logs`.
+
+## Backups
+
+`app.cli run` makes a backup every day and keeps the last 30, in `backups`. To keep them on another disk, add a line
+such as `OEE_BACKUP_DIR=E:/OEE backups` to `backend/.env`. Backups contain the website's users and hashed passwords.
+
+    .venv\Scripts\python -m app.cli backup                    # make one now
+    .venv\Scripts\python -m app.cli restore <file.dump>       # stop the app first
+
+Restoring replaces all data, asks you to confirm, and first saves a copy of what was there.
+`backend/.env` is not in the backups. Keep a copy of it somewhere safe.
+
+## Test
+
+From the `backend` folder:
+
+    .venv\Scripts\python -m pytest
+
+The tests start their own temporary PostgreSQL server and never use your real database.
+
+## Structure (MVC)
+
+| Part | Folder |
+|---|---|
+| Model: database tables | `backend/app/models` |
+| View: React pages | `frontend/src` |
+| Controller: API routes | `backend/app/controllers` |
+| Business rules | `backend/app/services` |
+| Collector | `backend/app/workers` |
+| Live data for the screens | `backend/app/websocket` |
+| Database queries | `backend/app/repositories` |
+| Request and response checks | `backend/app/schemas` |
+| PLC reading, scanning, TIA import | `backend/app/plc` |
+| Settings, database, login security | `backend/app/core` |
+| Database changes (Alembic) | `backend/migrations` |
+| Simulated PLCs | `backend/simulator` |
+| For the PLC team | `docs/plc` |
+
+React -> Controller -> Service -> Repository -> Database
+
+To change a table: edit the model, then from `backend` run
+`.venv\Scripts\python -m alembic revision --autogenerate -m "what changed"`, check the new file,
+and run `.venv\Scripts\python -m app.cli migrate`.
+
+`prototype/` holds the first version with sample data, kept for reference.

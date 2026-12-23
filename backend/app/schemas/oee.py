@@ -1,0 +1,61 @@
+from datetime import datetime
+
+from pydantic import BaseModel
+
+
+class ShiftOut(BaseModel):
+    name: str
+    start: datetime
+    end: datetime
+
+
+class ReasonAmount(BaseModel):
+    reason: str
+    amount: float  # seconds for breakdowns, parts for rejects
+
+
+class HourCount(BaseModel):
+    start: datetime
+    total: int
+    rejected: int
+
+
+class RecentBreakdown(BaseModel):
+    start: datetime
+    seconds: float
+    ongoing: bool
+    reason: str | None
+
+
+class LiveMachine(BaseModel):
+    id: int
+    name: str
+    state: str
+    since: datetime | None = None
+    reason: str | None = None
+    error: str | None = None
+    oee: float | None = None
+    availability: float | None = None
+    performance: float | None = None
+    quality: float | None = None
+    total: int | None = None
+    good: int | None = None
+    rejected: int | None = None
+    run_sec: float = 0
+    idle_sec: float = 0
+    breakdown_sec: float = 0
+    shutdown_sec: float = 0
+    no_data_sec: float = 0
+    reject_reasons: list[ReasonAmount] = []
+    breakdown_reasons: list[ReasonAmount] = []
+    hourly: list[HourCount] = []
+    recent_breakdowns: list[RecentBreakdown] = []  # newest first
+    tags: dict[str, bool | int | float | None] = {}  # extra values, by "address|type"
+    timeline: list[tuple[str, float, float]] = []  # state, from, to; 0 to 1 across the shift
+
+
+class LiveOut(BaseModel):
+    time: datetime
+    shift: ShiftOut | None
+    collector_running: bool
+    machines: list[LiveMachine]
